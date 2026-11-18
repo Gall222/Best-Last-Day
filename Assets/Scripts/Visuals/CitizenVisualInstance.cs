@@ -1,0 +1,27 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+
+namespace Visuals
+{
+    public sealed class CitizenVisualInstance
+    {
+        public GameObject GameObject;
+        public Transform Transform;
+        public Animator Animator;
+        public SkinnedMeshRenderer SkinRenderer;
+
+        public readonly List<SkinMaterialSlot> SkinSlots = new();
+
+        public int LastAnimationState = -1;
+        public float LastDeathAmount = -1f;
+
+        public sealed class SkinMaterialSlot
+        {
+            public int Index;
+            public MaterialPropertyBlock PropertyBlock;
+
+            public Color HealthySkinColor;
+            public Color DeadSkinColor;
+        }
+    }
+}
