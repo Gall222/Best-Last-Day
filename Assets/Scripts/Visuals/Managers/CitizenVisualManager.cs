@@ -65,6 +65,7 @@ namespace Visuals
                 ComponentType.ReadOnly<Citizen>(),
                 ComponentType.ReadOnly<CitizenAppearance>(),
                 ComponentType.ReadOnly<CitizenStateComponent>(),
+                ComponentType.ReadOnly<KnockdownTarget>(),
                 ComponentType.ReadOnly<LocalTransform>()
             );
             
@@ -115,6 +116,9 @@ namespace Visuals
 
             var state =
                 _entityManager.GetComponentData<CitizenStateComponent>(entity);
+            
+            var bodyState =
+                _entityManager.GetComponentData<KnockdownTarget>(entity);
 
             if (!_visuals.TryGetValue(entity, out CitizenVisualInstance visual))
             {
@@ -129,7 +133,12 @@ namespace Visuals
             }
 
             _transformController.UpdateTransform(visual, transform);
-            _animationController.UpdateAnimation(visual, state.Value);
+            _animationController.UpdateAnimation(
+                visual,
+                state.Value,
+                bodyState.State,
+                bodyState.Direction
+            );
 
             float deathAmount = 0f;
 

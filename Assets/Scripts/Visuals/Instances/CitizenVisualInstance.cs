@@ -13,6 +13,7 @@ namespace Visuals
         public readonly List<SkinMaterialSlot> SkinSlots = new();
 
         public int LastAnimationState = -1;
+        public int LastBodyAnimationState = -1;
         public float LastDeathAmount = -1f;
 
         public sealed class SkinMaterialSlot

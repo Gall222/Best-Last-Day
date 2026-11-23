@@ -25,7 +25,7 @@ namespace Authoring
                 Entity entity = GetEntity(TransformUsageFlags.Dynamic);
 
                 AddComponent<ZombieTag>(entity);
-
+                //Debug.Log($"[ZombieTestAuthoring] Baked entity: {entity}");
                 AddComponent(entity, new ZombieMovement
                 {
                     Speed = authoring.speed,

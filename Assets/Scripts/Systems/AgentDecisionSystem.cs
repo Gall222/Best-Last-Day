@@ -97,6 +97,7 @@ public partial struct AgentDecisionSystem : ISystem
             }
 
             // Сохраняем результат.
+            selectedAction = AgentAction.Panic;
             currentDecision.Action = selectedAction;
             currentDecision.Target = perception.ValueRO.Threat;
             currentDecision.Cooldown = DecisionCooldown;

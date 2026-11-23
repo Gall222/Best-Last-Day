@@ -3,6 +3,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
+using UnityEngine;
 
 namespace Systems
 {
@@ -25,7 +26,8 @@ namespace Systems
         public void OnUpdate(ref SystemState state)
         {
             using var zombies = _zombieQuery.ToEntityArray(Allocator.Temp);
-
+            //Debug.Log($"[Perception] Zombies found: {zombies.Length}");
+            
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
 
