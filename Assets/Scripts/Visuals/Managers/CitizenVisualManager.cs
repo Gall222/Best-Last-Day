@@ -5,8 +5,13 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Transforms;
 using UnityEngine;
+using Visuals.Animation;
+using Visuals.Factory;
+using Visuals.Instances;
+using Visuals.Skin;
+using Visuals.Transform;
 
-namespace Visuals
+namespace Visuals.Managers
 {
     public class CitizenVisualManager : MonoBehaviour
     {
@@ -14,7 +19,7 @@ namespace Visuals
         [SerializeField] private CitizenSpawnSettings settings;
 
         [Header("Visuals")]
-        [SerializeField] private Transform visualsRoot;
+        [SerializeField] private UnityEngine.Transform visualsRoot;
 
         private EntityManager _entityManager;
         private EntityQuery _citizenQuery;

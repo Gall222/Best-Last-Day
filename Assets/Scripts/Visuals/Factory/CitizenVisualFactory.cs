@@ -1,20 +1,19 @@
-﻿
-using Components;
-using Settings;
+﻿using Settings;
 using Unity.Entities;
 using UnityEngine;
+using Visuals.Instances;
 using Random = UnityEngine.Random;
 
-namespace Visuals
+namespace Visuals.Factory
 {
     public sealed class CitizenVisualFactory
     {
         private readonly CitizenSpawnSettings _settings;
-        private readonly Transform _visualsRoot;
+        private readonly UnityEngine.Transform _visualsRoot;
 
         public CitizenVisualFactory(
             CitizenSpawnSettings settings,
-            Transform visualsRoot)
+            UnityEngine.Transform visualsRoot)
         {
             _settings = settings;
             _visualsRoot = visualsRoot;

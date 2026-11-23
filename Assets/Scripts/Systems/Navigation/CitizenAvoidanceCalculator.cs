@@ -1,8 +1,7 @@
-﻿
-using Unity.Collections;
+﻿using Unity.Collections;
 using Unity.Mathematics;
 
-namespace Systems
+namespace Systems.Navigation
 {
     public static class CitizenAvoidanceCalculator
     {

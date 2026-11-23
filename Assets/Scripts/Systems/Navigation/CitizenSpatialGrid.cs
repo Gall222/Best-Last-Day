@@ -3,7 +3,7 @@ using Unity.Collections;
 using Unity.Mathematics;
 using Unity.Transforms;
 
-namespace Systems
+namespace Systems.Navigation
 {
     public struct CitizenGridEntry
     {

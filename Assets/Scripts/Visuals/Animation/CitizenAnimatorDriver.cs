@@ -1,7 +1,8 @@
 ﻿using UnityEngine;
+using Visuals.Instances;
 using Random = UnityEngine.Random;
 
-namespace Visuals
+namespace Visuals.Animation
 {
     public sealed class CitizenAnimatorDriver
     {

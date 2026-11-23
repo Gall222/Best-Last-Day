@@ -1,7 +1,7 @@
 ﻿using Components;
 using Unity.Mathematics;
 
-namespace Systems
+namespace Systems.Knockdown
 {
     public static class KnockdownCollisionCalculator
     {

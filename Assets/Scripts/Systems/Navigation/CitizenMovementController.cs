@@ -1,9 +1,8 @@
-﻿
-using Components;
+﻿using Components;
 using Unity.Mathematics;
 using Unity.Transforms;
 
-namespace Systems
+namespace Systems.Navigation
 {
     public static class CitizenMovementController
     {

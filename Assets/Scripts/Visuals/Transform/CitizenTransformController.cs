@@ -1,6 +1,7 @@
 ﻿using Unity.Transforms;
+using Visuals.Instances;
 
-namespace Visuals
+namespace Visuals.Transform
 {
     public sealed class CitizenTransformController
     {

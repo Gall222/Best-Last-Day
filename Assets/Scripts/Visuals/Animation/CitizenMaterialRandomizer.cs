@@ -1,7 +1,7 @@
 ﻿
 using UnityEngine;
 
-namespace Visuals
+namespace Visuals.Animation
 {
     public class CitizenMaterialRandomizer : MonoBehaviour
     {

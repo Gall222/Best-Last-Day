@@ -1,7 +1,7 @@
-﻿
-using UnityEngine;
+﻿using UnityEngine;
+using Visuals.Instances;
 
-namespace Visuals
+namespace Visuals.Skin
 {
     public sealed class CitizenSkinController
     {

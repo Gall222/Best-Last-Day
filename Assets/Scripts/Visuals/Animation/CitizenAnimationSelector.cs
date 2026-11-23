@@ -1,6 +1,6 @@
 ﻿using Components;
 
-namespace Visuals
+namespace Visuals.Animation
 {
     public sealed class CitizenAnimationSelector
     {

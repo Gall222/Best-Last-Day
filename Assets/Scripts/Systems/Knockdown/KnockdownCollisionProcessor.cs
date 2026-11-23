@@ -1,7 +1,7 @@
 ﻿using Components;
 using Unity.Entities;
 
-namespace Systems
+namespace Systems.Knockdown
 {
     public static class KnockdownCollisionProcessor
     {

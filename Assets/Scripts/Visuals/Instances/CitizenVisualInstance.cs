@@ -1,12 +1,12 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
-namespace Visuals
+namespace Visuals.Instances
 {
     public sealed class CitizenVisualInstance
     {
         public GameObject GameObject;
-        public Transform Transform;
+        public UnityEngine.Transform Transform;
         public Animator Animator;
         public SkinnedMeshRenderer SkinRenderer;
 

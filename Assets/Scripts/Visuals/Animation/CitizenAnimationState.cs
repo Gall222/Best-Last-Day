@@ -1,4 +1,4 @@
-﻿namespace Visuals
+﻿namespace Visuals.Animation
 {
     public enum CitizenAnimationState
     {

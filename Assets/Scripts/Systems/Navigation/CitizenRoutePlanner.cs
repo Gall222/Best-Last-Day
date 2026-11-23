@@ -2,7 +2,7 @@
 using Unity.Entities;
 using Unity.Mathematics;
 
-namespace Systems
+namespace Systems.Navigation
 {
     public static class CitizenRoutePlanner
     {

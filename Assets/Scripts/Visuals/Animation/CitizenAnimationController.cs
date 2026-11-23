@@ -1,6 +1,7 @@
 ﻿using Components;
+using Visuals.Instances;
 
-namespace Visuals
+namespace Visuals.Animation
 {
     public sealed class CitizenAnimationController
     {
