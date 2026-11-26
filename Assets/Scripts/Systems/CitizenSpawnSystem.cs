@@ -340,7 +340,7 @@ namespace Systems
 
                         Radius = knockdownConfig.CitizenRadius,
                         State = BodyState.Standing,
-                        Direction = FallDirection.Back,
+                        LyingPose = LyingPose.Back,
                         Timer = 0f,
                         CollisionCooldown = 0f
                     }

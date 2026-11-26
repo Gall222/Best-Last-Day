@@ -35,6 +35,11 @@ namespace Authoring
 
         [Min(0.01f)]
         public float zombieRadius = 0.5f;
+        
+        [Header("Get Up")]
+
+        [Min(0f)]
+        public float getUpDelay = 3f;
 
         public class Baker : Baker<KnockdownConfigAuthoring>
         {
@@ -53,7 +58,9 @@ namespace Authoring
                     ZombieSusceptibility = authoring.zombieSusceptibility,
 
                     CitizenRadius = authoring.citizenRadius,
-                    ZombieRadius = authoring.zombieRadius
+                    ZombieRadius = authoring.zombieRadius,
+                    
+                    GetUpDelay = authoring.getUpDelay
                 });
                 
                 AddBuffer<KnockdownEvent>(entity);

@@ -1,12 +1,11 @@
 using Components;
-using Systems.Navigation;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
 
-namespace Systems
+namespace Systems.Navigation
 {
     public partial struct CitizenNavigationSystem : ISystem
     {
@@ -33,7 +32,10 @@ namespace Systems
         public void OnUpdate(ref SystemState state)
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
-
+            var entities = _citizenQuery.ToEntityArray(
+                state.WorldUpdateAllocator
+            );
+            
             var pointLookup =
                 SystemAPI.GetComponentLookup<WalkPoint>(true);
 
@@ -56,6 +58,7 @@ namespace Systems
             );
 
             CitizenSpatialGrid.Build(
+                entities,
                 transforms,
                 knockdownTargets,
                 ref grid

@@ -1,12 +1,11 @@
-﻿
-using Components;
+﻿using Components;
 using Unity.Entities;
 using Unity.Mathematics;
 
-namespace Systems
+namespace Systems.Knockdown
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
-    [UpdateAfter(typeof(KnockdownDetectionSystem))]
+    [UpdateAfter(typeof(Knockdown.KnockdownDetectionSystem))]
     public partial class KnockdownEventProcessingSystem : SystemBase
     {
         private EntityQuery _configQuery;
@@ -70,21 +69,26 @@ namespace Systems
                     continue;
 
                 knockdownTarget.State = BodyState.Falling;
-                knockdownTarget.Direction = random.NextBool()
-                    ? FallDirection.Back
-                    : FallDirection.Front;
+                knockdownTarget.LyingPose = KnockdownDirectionResolver.Resolve(
+                    EntityManager,
+                    knockdownEvent.Source,
+                    target,
+                    random
+                );
 
                 knockdownTarget.Timer = 0f;
+                knockdownTarget.FallAnimationFinished = 0;
+                knockdownTarget.GetUpAnimationFinished = 0;
 
                 EntityManager.SetComponentData(target, knockdownTarget);
                 fallenCount++;
             }
-            if (eventCount > 0)
+            /*if (eventCount > 0)
             {
                 UnityEngine.Debug.Log(
                     $"Knockdown: events={eventCount}, fallen={fallenCount}"
                 );
-            }
+            }*/
         }
     }
 }

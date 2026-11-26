@@ -33,6 +33,8 @@ namespace Visuals.Managers
         private CitizenAnimationController _animationController;
         private CitizenTransformController _transformController;
         
+        private CitizenKnockdownAnimationReporter _knockdownAnimationReporter;
+        
         private bool _initialized;
 
         private void Start()
@@ -67,7 +69,6 @@ namespace Visuals.Managers
             _entityManager = world.EntityManager;
 
             _citizenQuery = _entityManager.CreateEntityQuery(
-                ComponentType.ReadOnly<Citizen>(),
                 ComponentType.ReadOnly<CitizenAppearance>(),
                 ComponentType.ReadOnly<CitizenStateComponent>(),
                 ComponentType.ReadOnly<KnockdownTarget>(),
@@ -81,6 +82,8 @@ namespace Visuals.Managers
 
             _skinController = new CitizenSkinController();
             _animationController = new CitizenAnimationController();
+            _knockdownAnimationReporter =
+                new CitizenKnockdownAnimationReporter(_animationController);
             _transformController = new CitizenTransformController();
             
             _initialized = true;
@@ -142,7 +145,15 @@ namespace Visuals.Managers
                 visual,
                 state.Value,
                 bodyState.State,
-                bodyState.Direction
+                bodyState.LyingPose
+            );
+            
+            _knockdownAnimationReporter.Update(
+                _entityManager,
+                entity,
+                visual,
+                state.Value,
+                bodyState
             );
 
             float deathAmount = 0f;

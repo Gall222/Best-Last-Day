@@ -15,6 +15,7 @@ namespace Visuals.Instances
         public int LastAnimationState = -1;
         public int LastBodyAnimationState = -1;
         public float LastDeathAmount = -1f;
+        public int LastReportedFinishedAnimation = -1;
 
         public sealed class SkinMaterialSlot
         {

@@ -11,7 +11,7 @@ namespace Components
         GettingUp
     }
 
-    public enum FallDirection : byte
+    public enum LyingPose : byte
     {
         Back,
         Front
@@ -46,12 +46,15 @@ namespace Components
         public BodyState State;
 
         // Направление падения.
-        public FallDirection Direction;
+        public LyingPose LyingPose;
 
         // Таймер текущего состояния.
         public float Timer;
         
         public float CollisionCooldown;
+        
+        public byte FallAnimationFinished;
+        public byte GetUpAnimationFinished;
     }
 
     // Событие попытки сбить объект с ног.
@@ -83,5 +86,7 @@ namespace Components
         // Радиусы персонажей для обнаружения контакта.
         public float CitizenRadius;
         public float ZombieRadius;
+        
+        public float GetUpDelay;
     }
 }

@@ -8,7 +8,7 @@ namespace Systems
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(AgentDecisionSystem))]
-    [UpdateBefore(typeof(CitizenNavigationSystem))]
+    [UpdateBefore(typeof(Navigation.CitizenNavigationSystem))]
     public partial struct CitizenPanicSystem : ISystem
     {
         private const float PanicDistance = 8f;

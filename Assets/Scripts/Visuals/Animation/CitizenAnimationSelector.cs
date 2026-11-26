@@ -25,12 +25,12 @@ namespace Visuals.Animation
         public CitizenAnimationState GetAnimationState(
             CitizenState citizenState,
             BodyState bodyState,
-            FallDirection fallDirection)
+            LyingPose lyingPose)
         {
             switch (bodyState)
             {
                 case BodyState.Falling:
-                    return fallDirection == FallDirection.Back
+                    return lyingPose == LyingPose.Back
                         ? CitizenAnimationState.FallingDownBack
                         : CitizenAnimationState.FallingDownFront;
 
@@ -38,7 +38,7 @@ namespace Visuals.Animation
                     return CitizenAnimationState.None;
 
                 case BodyState.GettingUp:
-                    return fallDirection == FallDirection.Back
+                    return lyingPose == LyingPose.Back
                         ? CitizenAnimationState.StandUpFromBack
                         : CitizenAnimationState.StandUpFromFace;
 

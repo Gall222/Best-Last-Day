@@ -1,5 +1,6 @@
 ﻿using Components;
 using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
 
@@ -7,6 +8,7 @@ namespace Systems.Navigation
 {
     public struct CitizenGridEntry
     {
+        public Entity Entity;
         public float3 Position;
         public BodyState BodyState;
     }
@@ -17,6 +19,7 @@ namespace Systems.Navigation
         public const float CellSize = 1.5f;
 
         public static void Build(
+            NativeArray<Entity> entities,
             NativeArray<LocalTransform> transforms,
             NativeArray<KnockdownTarget> knockdownTargets,
             ref NativeParallelMultiHashMap<int2, CitizenGridEntry> grid)
@@ -31,6 +34,7 @@ namespace Systems.Navigation
 
                 grid.Add(cell, new CitizenGridEntry
                 {
+                    Entity = entities[i],
                     Position = position,
                     BodyState = knockdownTargets[i].State
                 });

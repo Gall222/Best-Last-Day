@@ -74,7 +74,7 @@ namespace Authoring
                     Susceptibility = 1f + personality.Clumsiness,
                     Radius = 0.45f,
                     State = BodyState.Standing,
-                    Direction = FallDirection.Back,
+                    LyingPose = LyingPose.Back,
                     Timer = 0f,
                     CollisionCooldown = 0f
                 });

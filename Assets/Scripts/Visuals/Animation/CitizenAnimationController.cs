@@ -18,7 +18,7 @@ namespace Visuals.Animation
             CitizenVisualInstance visual,
             CitizenState citizenState,
             BodyState bodyState,
-            FallDirection fallDirection)
+            LyingPose lyingPose)
         {
             if (visual == null || visual.Animator == null)
                 return;
@@ -27,10 +27,33 @@ namespace Visuals.Animation
                 _selector.GetAnimationState(
                     citizenState,
                     bodyState,
-                    fallDirection
+                    lyingPose
                 );
 
             _animatorDriver.Play(visual, animationState);
+        }
+        
+        public bool IsAnimationFinished(
+            CitizenVisualInstance visual,
+            CitizenState citizenState,
+            BodyState bodyState,
+            LyingPose lyingPose)
+        {
+            if (bodyState != BodyState.Falling &&
+                bodyState != BodyState.GettingUp)
+                return false;
+
+            CitizenAnimationState animationState =
+                _selector.GetAnimationState(
+                    citizenState,
+                    bodyState,
+                    lyingPose
+                );
+
+            return _animatorDriver.IsAnimationFinished(
+                visual,
+                animationState
+            );
         }
     }
 }

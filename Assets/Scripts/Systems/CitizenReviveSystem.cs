@@ -25,6 +25,9 @@ namespace Systems
             if (_configQuery.CalculateEntityCount() != 1)
                 return;
 
+            var navigationLookup =
+                SystemAPI.GetComponentLookup<CitizenNavigation>(true);
+
             ZombieVirusConfig config =
                 _configQuery.GetSingleton<ZombieVirusConfig>();
 
@@ -92,6 +95,12 @@ namespace Systems
                 {
                     Value = CitizenState.Zombie
                 });
+                
+                ecb.RemoveComponent<Citizen>(entity);
+                ecb.RemoveComponent<CitizenHealth>(entity);
+                ecb.RemoveComponent<CitizenMovement>(entity);
+                if (navigationLookup.HasComponent(entity))
+                    ecb.RemoveComponent<CitizenNavigation>(entity);
             }
 
             ecb.Playback(state.EntityManager);

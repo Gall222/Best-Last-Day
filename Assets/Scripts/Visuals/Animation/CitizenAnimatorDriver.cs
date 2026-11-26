@@ -17,7 +17,18 @@ namespace Visuals.Animation
 
         private static readonly int SlowRunStateHash =
             Animator.StringToHash("Base Layer.slow run");
+        
+        private static readonly int FallingDownBackHash =
+            Animator.StringToHash("Base Layer.Falling Down Back");
 
+        private static readonly int FallingDownFrontHash =
+            Animator.StringToHash("Base Layer.Falling Down Front");
+
+        private static readonly int StandUpFromBackHash =
+            Animator.StringToHash("Base Layer.Stand Up From Back");
+
+        private static readonly int StandUpFromFaceHash =
+            Animator.StringToHash("Base Layer.Stand Up From Face");
         public void Play(
             CitizenVisualInstance visual,
             CitizenAnimationState animationState)
@@ -36,8 +47,15 @@ namespace Visuals.Animation
             if (visual.LastAnimationState == stateValue)
                 return;
 
+            visual.LastReportedFinishedAnimation = -1;
+            
             bool isFirstAnimation = visual.LastAnimationState == -1;
 
+            Debug.Log(
+                $"Play animation: {animationState}, " +
+                $"Previous: {visual.LastAnimationState}"
+            );
+            
             visual.Animator.SetInteger(AnimStateHash, stateValue);
 
             if (isFirstAnimation)
@@ -73,6 +91,37 @@ namespace Visuals.Animation
                 visual.Animator.GetCurrentAnimatorStateInfo(0);
 
             return !visual.Animator.IsInTransition(0) &&
+                   stateInfo.normalizedTime >= 1f;
+        }
+        
+        public bool IsAnimationFinished(
+            CitizenVisualInstance visual,
+            CitizenAnimationState animationState)
+        {
+            if (visual == null || visual.Animator == null)
+                return false;
+
+            int expectedHash = animationState switch
+            {
+                CitizenAnimationState.FallingDownBack => FallingDownBackHash,
+                CitizenAnimationState.FallingDownFront => FallingDownFrontHash,
+                CitizenAnimationState.StandUpFromBack => StandUpFromBackHash,
+                CitizenAnimationState.StandUpFromFace => StandUpFromFaceHash,
+                _ => 0
+            };
+
+            if (expectedHash == 0)
+                return false;
+
+            Animator animator = visual.Animator;
+
+            if (animator.IsInTransition(0))
+                return false;
+
+            AnimatorStateInfo stateInfo =
+                animator.GetCurrentAnimatorStateInfo(0);
+
+            return stateInfo.fullPathHash == expectedHash &&
                    stateInfo.normalizedTime >= 1f;
         }
     }
