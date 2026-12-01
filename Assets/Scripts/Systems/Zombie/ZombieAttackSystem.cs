@@ -1,0 +1,75 @@
+﻿using Components;
+using Unity.Burst;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
+
+namespace Systems.Zombie
+{
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    public partial struct ZombieAttackSystem : ISystem
+    {
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            float deltaTime = SystemAPI.Time.DeltaTime;
+
+            var stateLookup =
+                SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
+
+            var transformLookup =
+                SystemAPI.GetComponentLookup<LocalTransform>(true);
+
+            foreach (var (attack, target, transform, knockdown)
+                     in SystemAPI.Query<
+                             RefRW<ZombieAttack>,
+                             RefRO<ZombieTarget>,
+                             RefRO<LocalTransform>,
+                             RefRO<KnockdownTarget>>()
+                         .WithAll<ZombieTag>())
+            {
+                if (knockdown.ValueRO.State != BodyState.Standing)
+                    continue;
+
+                ref ZombieAttack attackData = ref attack.ValueRW;
+
+                attackData.CooldownRemaining = math.max(
+                    0f,
+                    attackData.CooldownRemaining - deltaTime
+                );
+
+                // Не начинаем новую атаку, пока текущая не завершена.
+                if (attackData.State != ZombieAttackState.None)
+                    continue;
+
+                if (attackData.CooldownRemaining > 0f)
+                    continue;
+
+                Entity targetEntity = target.ValueRO.Target;
+
+                if (targetEntity == Entity.Null ||
+                    !stateLookup.HasComponent(targetEntity) ||
+                    !transformLookup.HasComponent(targetEntity))
+                    continue;
+
+                if (stateLookup[targetEntity].Value == CitizenState.Dead)
+                    continue;
+
+                float distanceSq = math.distancesq(
+                    transform.ValueRO.Position.xz,
+                    transformLookup[targetEntity].Position.xz
+                );
+
+                if (distanceSq > attackData.AttackRange *
+                    attackData.AttackRange)
+                    continue;
+
+                // Запускаем анимацию обычной атаки верхней частью тела.
+                attackData.State = ZombieAttackState.Starting;
+                attackData.AttackType = 2;
+
+                attackData.CooldownRemaining = attackData.AttackCooldown;
+            }
+        }
+    }
+}

@@ -15,6 +15,12 @@
         FallingDownFront = 7,
 
         StandUpFromBack = 8,
-        StandUpFromFace = 9
+        StandUpFromFace = 9,
+        
+        
+        ZombieIdle = 100,
+        ZombieCrawl = 101,
+        ZombieWalk = 102,
+        ZombieRun = 103
     }
 }

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Visuals.Instances
@@ -12,10 +13,13 @@ namespace Visuals.Instances
 
         public readonly List<SkinMaterialSlot> SkinSlots = new();
 
+        public bool UpperBodyAttackStarted;
         public int LastAnimationState = -1;
         public int LastBodyAnimationState = -1;
         public float LastDeathAmount = -1f;
         public int LastReportedFinishedAnimation = -1;
+        public float3 LastEntityPosition;
+        public bool HasPreviousEntityPosition;
 
         public sealed class SkinMaterialSlot
         {

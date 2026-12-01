@@ -47,5 +47,21 @@ namespace Visuals.Animation
                     return GetAnimationState(citizenState);
             }
         }
+        
+        public CitizenAnimationState GetZombieAnimationState(
+            bool isMoving,
+            bool isRunning,
+            bool isCrawling = false)
+        {
+            if (isCrawling)
+                return CitizenAnimationState.ZombieCrawl;
+
+            if (!isMoving)
+                return CitizenAnimationState.ZombieIdle;
+
+            return isRunning
+                ? CitizenAnimationState.ZombieRun
+                : CitizenAnimationState.ZombieWalk;
+        }
     }
 }

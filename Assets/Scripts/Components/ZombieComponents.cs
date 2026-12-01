@@ -1,8 +1,18 @@
 ﻿using Unity.Entities;
-using Unity.Mathematics;
 
 namespace Components
 {
+    public enum ZombieAttackState : byte
+    {
+        None,
+        Starting,
+        Attacking
+    }
+    
+    public struct ZombieTag : IComponentData
+    {
+    }
+    
     public struct ZombieMovement : IComponentData
     {
         public float Speed;
@@ -20,6 +30,9 @@ namespace Components
         public float AttackRange;
         public float AttackCooldown;
         public float CooldownRemaining;
+
+        public ZombieAttackState State;
+        public int AttackType;
     }
 
     public struct ZombieHealth : IComponentData

@@ -15,5 +15,8 @@ namespace Components
 
         // Урон зомби.
         public float ZombieDamage;
+
+        // Множитель расстояния остановки перед атакой.
+        public float AttackStopDistanceMultiplier;
     }
 }

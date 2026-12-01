@@ -61,7 +61,10 @@ namespace Systems
                     1f,
                     config.ZombieMaxHealth
                 );
-
+                UnityEngine.Debug.Log(
+                    $"Zombie transformation: Entity={entity}, " +
+                    $"ReviveElapsedTime={deathProgress.ValueRO.ReviveElapsedTime}"
+                );
                 // Помечаем существующую сущность как зомби.
                 ecb.AddComponent<ZombieTag>(entity);
 
@@ -94,6 +97,16 @@ namespace Systems
                 ecb.SetComponent(entity, new CitizenStateComponent
                 {
                     Value = CitizenState.Zombie
+                });
+                
+                ecb.SetComponent(entity, new AgentDecision
+                {
+                    Action = AgentAction.None,
+                    Target = Entity.Null,
+                    Cooldown = 0f,
+                    PanicScore = 0f,
+                    AttackScore = 0f,
+                    ObserveScore = 0f
                 });
                 
                 ecb.RemoveComponent<Citizen>(entity);

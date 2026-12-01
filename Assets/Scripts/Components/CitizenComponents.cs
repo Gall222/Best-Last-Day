@@ -103,10 +103,6 @@ namespace Components
         // Неуклюжесть: вероятность споткнуться.
         public float Clumsiness;
     }
-    
-    public struct ZombieTag : IComponentData
-    {
-    }
 
     public struct AgentPerception : IComponentData
     {

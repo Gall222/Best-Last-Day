@@ -9,17 +9,14 @@ using Visuals.Animation;
 using Visuals.Factory;
 using Visuals.Instances;
 using Visuals.Skin;
-using Visuals.Transform;
 
 namespace Visuals.Managers
 {
     public class CitizenVisualManager : MonoBehaviour
     {
-        [Header("Settings")]
-        [SerializeField] private CitizenSpawnSettings settings;
+        [Header("Settings")] [SerializeField] private CitizenSpawnSettings settings;
 
-        [Header("Visuals")]
-        [SerializeField] private UnityEngine.Transform visualsRoot;
+        [Header("Visuals")] [SerializeField] private UnityEngine.Transform visualsRoot;
 
         private EntityManager _entityManager;
         private EntityQuery _citizenQuery;
@@ -27,14 +24,12 @@ namespace Visuals.Managers
         private readonly Dictionary<Entity, CitizenVisualInstance> _visuals = new();
         private readonly HashSet<Entity> _activeEntities = new();
         private readonly List<Entity> _entitiesToRemove = new();
-        
-        private CitizenVisualFactory _visualFactory;
+
         private CitizenSkinController _skinController;
-        private CitizenAnimationController _animationController;
-        private CitizenTransformController _transformController;
-        
-        private CitizenKnockdownAnimationReporter _knockdownAnimationReporter;
-        
+        private CitizenEntityVisualUpdater _entityVisualUpdater;
+
+        private CitizenVisualFactory _visualFactory;
+
         private bool _initialized;
 
         private void Start()
@@ -74,18 +69,20 @@ namespace Visuals.Managers
                 ComponentType.ReadOnly<KnockdownTarget>(),
                 ComponentType.ReadOnly<LocalTransform>()
             );
-            
+
             _visualFactory = new CitizenVisualFactory(
                 settings,
                 visualsRoot
             );
 
             _skinController = new CitizenSkinController();
-            _animationController = new CitizenAnimationController();
-            _knockdownAnimationReporter =
-                new CitizenKnockdownAnimationReporter(_animationController);
-            _transformController = new CitizenTransformController();
-            
+
+            var animationController = new CitizenAnimationController();
+
+            _entityVisualUpdater = new CitizenEntityVisualUpdater(
+                _skinController,
+                animationController);
+
             _initialized = true;
         }
 
@@ -114,19 +111,11 @@ namespace Visuals.Managers
             RemoveUnusedVisuals();
         }
 
+
         private void UpdateCitizen(Entity entity)
         {
             var appearance =
                 _entityManager.GetComponentData<CitizenAppearance>(entity);
-
-            var transform =
-                _entityManager.GetComponentData<LocalTransform>(entity);
-
-            var state =
-                _entityManager.GetComponentData<CitizenStateComponent>(entity);
-            
-            var bodyState =
-                _entityManager.GetComponentData<KnockdownTarget>(entity);
 
             if (!_visuals.TryGetValue(entity, out CitizenVisualInstance visual))
             {
@@ -136,38 +125,15 @@ namespace Visuals.Managers
                     return;
 
                 _skinController.Initialize(visual);
-
                 _visuals.Add(entity, visual);
             }
 
-            _transformController.UpdateTransform(visual, transform);
-            _animationController.UpdateAnimation(
-                visual,
-                state.Value,
-                bodyState.State,
-                bodyState.LyingPose
-            );
-            
-            _knockdownAnimationReporter.Update(
+            _entityVisualUpdater.Update(
                 _entityManager,
                 entity,
-                visual,
-                state.Value,
-                bodyState
-            );
-
-            float deathAmount = 0f;
-
-            if (_entityManager.HasComponent<CitizenDeathProgress>(entity))
-            {
-                deathAmount = _entityManager
-                    .GetComponentData<CitizenDeathProgress>(entity)
-                    .Amount;
-            }
-
-            _skinController.UpdateDeathAmount(visual, deathAmount);
+                visual);
         }
-        
+
         private void RemoveUnusedVisuals()
         {
             _entitiesToRemove.Clear();
@@ -199,7 +165,7 @@ namespace Visuals.Managers
 
             _initialized = false;
         }
-        
+
         [ContextMenu("Test Skin Death")]
         private void TestSkinDeath()
         {
@@ -210,7 +176,7 @@ namespace Visuals.Managers
                 break;
             }
         }
-        
+
         [ContextMenu("Reset Skin")]
         private void TestSkinReset()
         {

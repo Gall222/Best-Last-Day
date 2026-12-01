@@ -55,5 +55,47 @@ namespace Visuals.Animation
                 animationState
             );
         }
+        
+        public void UpdateZombieAnimation(
+            CitizenVisualInstance visual,
+            BodyState bodyState,
+            LyingPose lyingPose,
+            bool isMoving)
+        {
+            if (visual == null || visual.Animator == null)
+                return;
+
+            CitizenAnimationState animationState;
+
+            if (bodyState != BodyState.Standing)
+            {
+                animationState = _selector.GetAnimationState(
+                    CitizenState.Zombie,
+                    bodyState,
+                    lyingPose
+                );
+            }
+            else
+            {
+                animationState = _selector.GetZombieAnimationState(
+                    isMoving,
+                    false
+                );
+            }
+
+            _animatorDriver.Play(visual, animationState);
+        }
+        
+        public void PlayZombieAttack(
+            CitizenVisualInstance visual,
+            int attackType)
+        {
+            _animatorDriver.PlayUpperBodyAttack(visual, attackType);
+        }
+
+        public bool UpdateZombieAttack(CitizenVisualInstance visual)
+        {
+            return _animatorDriver.UpdateUpperBodyAttack(visual);
+        }
     }
 }

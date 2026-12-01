@@ -71,9 +71,6 @@ namespace Systems.Knockdown
                         break;
 
                     case BodyState.GettingUp:
-                        UnityEngine.Debug.Log(
-                            $"GettingUp: {entity}, Pose: {target.LyingPose}"
-                        );
                         if (target.GetUpAnimationFinished == 0)
                             break;
 

@@ -41,6 +41,9 @@ namespace Systems
                          RefRO<AgentPerception>>()
                          .WithAll<Citizen>())
             {
+                if (citizenState.ValueRO.Value == CitizenState.Dead)
+                    continue;
+                
                 float3 position = transform.ValueRO.Position;
 
                 bool hasThreat =

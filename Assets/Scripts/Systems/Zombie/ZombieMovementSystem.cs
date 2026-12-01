@@ -49,7 +49,7 @@ namespace Systems.Zombie
                     ref transform.ValueRW,
                     movement.ValueRO,
                     targetPosition,
-                    attack.ValueRO.AttackRange,
+                    attack.ValueRO.AttackRange * 0.85f,
                     deltaTime
                 );
             }

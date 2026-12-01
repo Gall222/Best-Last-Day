@@ -20,6 +20,9 @@ namespace Authoring
         [SerializeField, Min(0f)]
         private float zombieDamage = 20f;
 
+        [SerializeField, Range(0.5f, 1f)]
+        private float attackStopDistanceMultiplier = 0.85f;
+
         private class Baker : Baker<ZombieVirusAuthoring>
         {
             public override void Bake(ZombieVirusAuthoring authoring)
@@ -31,7 +34,9 @@ namespace Authoring
                     SkinChangeDuration = authoring.skinChangeDuration,
                     ReviveDelay = authoring.reviveDelay,
                     ZombieMaxHealth = authoring.zombieMaxHealth,
-                    ZombieDamage = authoring.zombieDamage
+                    ZombieDamage = authoring.zombieDamage,
+                    AttackStopDistanceMultiplier =
+                        authoring.attackStopDistanceMultiplier
                 });
             }
         }

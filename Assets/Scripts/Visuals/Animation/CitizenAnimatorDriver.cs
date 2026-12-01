@@ -1,34 +1,12 @@
 ﻿using UnityEngine;
 using Visuals.Instances;
 using Random = UnityEngine.Random;
+using Visuals.Animation.Constants;
 
 namespace Visuals.Animation
 {
     public sealed class CitizenAnimatorDriver
     {
-        private static readonly int AnimStateHash =
-            Animator.StringToHash("AnimState");
-
-        private static readonly int IdleStateHash =
-            Animator.StringToHash("Base Layer.idle");
-
-        private static readonly int WalkingStateHash =
-            Animator.StringToHash("Base Layer.walking");
-
-        private static readonly int SlowRunStateHash =
-            Animator.StringToHash("Base Layer.slow run");
-        
-        private static readonly int FallingDownBackHash =
-            Animator.StringToHash("Base Layer.Falling Down Back");
-
-        private static readonly int FallingDownFrontHash =
-            Animator.StringToHash("Base Layer.Falling Down Front");
-
-        private static readonly int StandUpFromBackHash =
-            Animator.StringToHash("Base Layer.Stand Up From Back");
-
-        private static readonly int StandUpFromFaceHash =
-            Animator.StringToHash("Base Layer.Stand Up From Face");
         public void Play(
             CitizenVisualInstance visual,
             CitizenAnimationState animationState)
@@ -50,13 +28,8 @@ namespace Visuals.Animation
             visual.LastReportedFinishedAnimation = -1;
             
             bool isFirstAnimation = visual.LastAnimationState == -1;
-
-            Debug.Log(
-                $"Play animation: {animationState}, " +
-                $"Previous: {visual.LastAnimationState}"
-            );
             
-            visual.Animator.SetInteger(AnimStateHash, stateValue);
+            visual.Animator.SetInteger(AnimatorStateHashes.AnimState, stateValue);
 
             if (isFirstAnimation)
                 PlayRandomAnimationPhase(visual.Animator, animationState);
@@ -70,9 +43,15 @@ namespace Visuals.Animation
         {
             int stateHash = animationState switch
             {
-                CitizenAnimationState.Idle => IdleStateHash,
-                CitizenAnimationState.Walking => WalkingStateHash,
-                CitizenAnimationState.SlowRun => SlowRunStateHash,
+                CitizenAnimationState.Idle => AnimatorStateHashes.Idle,
+                CitizenAnimationState.Walking => AnimatorStateHashes.Walking,
+                CitizenAnimationState.SlowRun => AnimatorStateHashes.SlowRun,
+
+                CitizenAnimationState.ZombieIdle => AnimatorStateHashes.ZombieIdle,
+                CitizenAnimationState.ZombieCrawl => AnimatorStateHashes.ZombieCrawl,
+                CitizenAnimationState.ZombieWalk => AnimatorStateHashes.ZombieWalk,
+                CitizenAnimationState.ZombieRun => AnimatorStateHashes.ZombieRun,
+
                 _ => 0
             };
 
@@ -103,10 +82,10 @@ namespace Visuals.Animation
 
             int expectedHash = animationState switch
             {
-                CitizenAnimationState.FallingDownBack => FallingDownBackHash,
-                CitizenAnimationState.FallingDownFront => FallingDownFrontHash,
-                CitizenAnimationState.StandUpFromBack => StandUpFromBackHash,
-                CitizenAnimationState.StandUpFromFace => StandUpFromFaceHash,
+                CitizenAnimationState.FallingDownBack => AnimatorStateHashes.FallingDownBack,
+                CitizenAnimationState.FallingDownFront => AnimatorStateHashes.FallingDownFront,
+                CitizenAnimationState.StandUpFromBack => AnimatorStateHashes.StandUpFromBack,
+                CitizenAnimationState.StandUpFromFace => AnimatorStateHashes.StandUpFromFace,
                 _ => 0
             };
 
@@ -123,6 +102,86 @@ namespace Visuals.Animation
 
             return stateInfo.fullPathHash == expectedHash &&
                    stateInfo.normalizedTime >= 1f;
+        }
+        
+        public void PlayUpperBodyAttack(
+            CitizenVisualInstance visual,
+            int attackType)
+        {
+            if (visual == null || visual.Animator == null)
+                return;
+
+            if (attackType <= 0)
+                return;
+
+            if (visual.Animator.GetInteger(
+                    AnimatorStateHashes.UpperBodyAttack) == attackType)
+                return;
+            
+            visual.UpperBodyAttackStarted = false;
+            
+            visual.Animator.SetInteger(
+                AnimatorStateHashes.UpperBodyAttack,
+                attackType
+            );
+        }
+
+        public void ResetUpperBodyAttack(CitizenVisualInstance visual)
+        {
+            if (visual == null || visual.Animator == null)
+                return;
+
+            visual.Animator.SetInteger(
+                AnimatorStateHashes.UpperBodyAttack,
+                0
+            );
+        }
+        
+        public bool UpdateUpperBodyAttack(CitizenVisualInstance visual)
+        {
+            if (visual == null || visual.Animator == null)
+                return false;
+
+            int attackType = visual.Animator.GetInteger(
+                AnimatorStateHashes.UpperBodyAttack);
+
+            if (attackType == 0)
+                return false;
+
+            const int attackLayer = 1;
+
+            Animator animator = visual.Animator;
+
+            AnimatorStateInfo stateInfo =
+                animator.GetCurrentAnimatorStateInfo(attackLayer);
+
+            var clips = animator.GetCurrentAnimatorClipInfo(attackLayer);
+
+            bool isAttackClip = false;
+
+            foreach (var clipInfo in clips)
+            {
+                if (clipInfo.clip.name == "zombie attack")
+                {
+                    isAttackClip = true;
+                    break;
+                }
+            }
+
+            if (isAttackClip)
+                visual.UpperBodyAttackStarted = true;
+
+            if (visual.UpperBodyAttackStarted &&
+                isAttackClip &&
+                !animator.IsInTransition(attackLayer) &&
+                stateInfo.normalizedTime >= 1f)
+            {
+                ResetUpperBodyAttack(visual);
+                visual.UpperBodyAttackStarted = false;
+                return true;
+            }
+
+            return false;
         }
     }
 }
