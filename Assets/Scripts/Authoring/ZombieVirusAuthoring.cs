@@ -22,6 +22,18 @@ namespace Authoring
 
         [SerializeField, Range(0.5f, 1f)]
         private float attackStopDistanceMultiplier = 0.85f;
+        
+        [SerializeField, Min(0f)]
+        private float zombieSpeed = 1.8f;
+
+        [SerializeField, Min(0f)]
+        private float zombieRotationSpeed = 7f;
+
+        [SerializeField, Min(0f)]
+        private float zombieAttackRange = 1.8f;
+
+        [SerializeField, Min(0f)]
+        private float zombieAttackCooldown = 0.5f;
 
         private class Baker : Baker<ZombieVirusAuthoring>
         {
@@ -36,7 +48,11 @@ namespace Authoring
                     ZombieMaxHealth = authoring.zombieMaxHealth,
                     ZombieDamage = authoring.zombieDamage,
                     AttackStopDistanceMultiplier =
-                        authoring.attackStopDistanceMultiplier
+                        authoring.attackStopDistanceMultiplier,
+                    ZombieSpeed = authoring.zombieSpeed,
+                    ZombieRotationSpeed = authoring.zombieRotationSpeed,
+                    ZombieAttackRange = authoring.zombieAttackRange,
+                    ZombieAttackCooldown = authoring.zombieAttackCooldown
                 });
             }
         }

@@ -1,0 +1,123 @@
+﻿
+using Components;
+using Systems.Zombie;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
+using UnityEngine;
+using Visuals.Managers;
+
+namespace Authoring
+{
+    public class ZombieAuthoring : MonoBehaviour
+    {
+        [Header("Visuals")]
+        [SerializeField] private CitizenVisualManager visualManager;
+        [Min(0)] public int variantId;
+
+        private World _world;
+        private Entity _entity;
+        private bool _entityCreated;
+
+        private void Start()
+        {
+            CreateZombie();
+        }
+
+        private void CreateZombie()
+        {
+            _world = World.DefaultGameObjectInjectionWorld;
+
+            if (_world == null || !_world.IsCreated)
+            {
+                Debug.LogError("ZombieAuthoring: ECS World не найден!", this);
+                return;
+            }
+            EntityManager entityManager = _world.EntityManager;
+            EntityQuery configQuery = entityManager.CreateEntityQuery(
+                ComponentType.ReadOnly<ZombieVirusConfig>()
+            );
+
+            if (configQuery.CalculateEntityCount() != 1)
+            {
+                Debug.LogError("ZombieAuthoring: ZombieVirusConfig не найден или существует в нескольких экземплярах!", this);
+                configQuery.Dispose();
+                return;
+            }
+
+            ZombieVirusConfig config = configQuery.GetSingleton<ZombieVirusConfig>();
+            configQuery.Dispose();
+
+            if (visualManager == null)
+            {
+                Debug.LogError("ZombieAuthoring: VisualManager не назначен!", this);
+                return;
+            }
+
+            
+            _entity = entityManager.CreateEntity();
+            _entityCreated = true;
+
+            entityManager.AddComponentData(_entity,
+                LocalTransform.FromPositionRotationScale(
+                    new float3(transform.position.x, transform.position.y, transform.position.z),
+                    new quaternion(
+                        transform.rotation.x,
+                        transform.rotation.y,
+                        transform.rotation.z,
+                        transform.rotation.w),
+                    1f));
+
+            entityManager.AddComponentData(_entity, new CitizenAppearance
+            {
+                VariantId = variantId
+            });
+
+            entityManager.AddComponentData(_entity, new CitizenStateComponent
+            {
+                Value = CitizenState.Zombie
+            });
+
+            entityManager.AddComponentData(_entity, new KnockdownTarget
+            {
+                Susceptibility = 1f,
+                Radius = 0.45f,
+                State = BodyState.Standing,
+                LyingPose = LyingPose.Back,
+                Timer = 0f,
+                CollisionCooldown = 0f
+            });
+
+            entityManager.AddComponentData(_entity, new KnockdownSource
+            {
+                CollisionModifier = 1f,
+                AttackModifier = 1f,
+                Radius = 0.45f,
+                Enabled = 1
+            });
+            
+            ZombieComponentFactory.AddComponents(
+                entityManager,
+                _entity,
+                config);
+
+            entityManager.AddComponentData(_entity, new CitizenDeathProgress
+            {
+                Amount = 1f
+            });
+
+            visualManager.RegisterExistingVisual(_entity, gameObject);
+        }
+
+        private void OnDestroy()
+        {
+            if (_entityCreated &&
+                _world != null &&
+                _world.IsCreated &&
+                _world.EntityManager.Exists(_entity))
+            {
+                _world.EntityManager.DestroyEntity(_entity);
+            }
+        }
+    }
+}

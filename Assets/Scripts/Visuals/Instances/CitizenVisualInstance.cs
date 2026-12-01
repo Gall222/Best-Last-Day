@@ -20,6 +20,7 @@ namespace Visuals.Instances
         public int LastReportedFinishedAnimation = -1;
         public float3 LastEntityPosition;
         public bool HasPreviousEntityPosition;
+        public bool IsExternal;
 
         public sealed class SkinMaterialSlot
         {

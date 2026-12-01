@@ -24,6 +24,7 @@ namespace Visuals.Managers
         private readonly Dictionary<Entity, CitizenVisualInstance> _visuals = new();
         private readonly HashSet<Entity> _activeEntities = new();
         private readonly List<Entity> _entitiesToRemove = new();
+        private readonly Dictionary<Entity, CitizenVisualInstance> _pendingVisuals = new();
 
         private CitizenSkinController _skinController;
         private CitizenEntityVisualUpdater _entityVisualUpdater;
@@ -119,10 +120,17 @@ namespace Visuals.Managers
 
             if (!_visuals.TryGetValue(entity, out CitizenVisualInstance visual))
             {
-                visual = _visualFactory.Create(entity, appearance.VariantId);
+                if (_pendingVisuals.TryGetValue(entity, out visual))
+                {
+                    _pendingVisuals.Remove(entity);
+                }
+                else
+                {
+                    visual = _visualFactory.Create(entity, appearance.VariantId);
 
-                if (visual == null)
-                    return;
+                    if (visual == null)
+                        return;
+                }
 
                 _skinController.Initialize(visual);
                 _visuals.Add(entity, visual);
@@ -143,7 +151,7 @@ namespace Visuals.Managers
                 if (_activeEntities.Contains(pair.Key))
                     continue;
 
-                if (pair.Value.GameObject != null)
+                if (!pair.Value.IsExternal && pair.Value.GameObject != null)
                     Destroy(pair.Value.GameObject);
 
                 _entitiesToRemove.Add(pair.Key);
@@ -157,7 +165,7 @@ namespace Visuals.Managers
         {
             foreach (var visual in _visuals.Values)
             {
-                if (visual.GameObject != null)
+                if (!visual.IsExternal && visual.GameObject != null)
                     Destroy(visual.GameObject);
             }
 
@@ -186,6 +194,27 @@ namespace Visuals.Managers
                 Debug.Log("TestSkinReset");
                 break;
             }
+        }
+        
+        public bool RegisterExistingVisual(Entity entity, GameObject gameObject)
+        {
+            if (gameObject == null ||
+                _visuals.ContainsKey(entity) ||
+                _pendingVisuals.ContainsKey(entity))
+                return false;
+
+            var visual = new CitizenVisualInstance
+            {
+                GameObject = gameObject,
+                Transform = gameObject.transform,
+                Animator = gameObject.GetComponentInChildren<Animator>(true),
+                SkinRenderer = gameObject.GetComponentInChildren<SkinnedMeshRenderer>(true),
+                IsExternal = true
+            };
+
+            _pendingVisuals.Add(entity, visual);
+
+            return true;
         }
     }
 }

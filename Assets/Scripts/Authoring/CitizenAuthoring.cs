@@ -25,7 +25,11 @@ namespace Authoring
                 Entity entity = GetEntity(
                     TransformUsageFlags.Dynamic
                 );
-
+                
+                bool isZombie = authoring.GetComponent<ZombieAuthoring>() != null;
+                if (isZombie)
+                    AddComponent<InitialZombieTag>(entity);
+                
                 AddComponent<Citizen>(entity);
 
                 AddComponent(entity, new CitizenStateComponent

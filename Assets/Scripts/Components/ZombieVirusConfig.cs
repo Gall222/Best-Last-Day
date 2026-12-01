@@ -18,5 +18,10 @@ namespace Components
 
         // Множитель расстояния остановки перед атакой.
         public float AttackStopDistanceMultiplier;
+        
+        public float ZombieSpeed;
+        public float ZombieRotationSpeed;
+        public float ZombieAttackRange;
+        public float ZombieAttackCooldown;
     }
 }

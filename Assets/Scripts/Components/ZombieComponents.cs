@@ -40,4 +40,8 @@ namespace Components
         public float Current;
         public float Max;
     }
+    
+    public struct InitialZombieTag : IComponentData
+    {
+    }
 }

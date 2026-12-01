@@ -1,5 +1,6 @@
 ﻿
 using Components;
+using Systems.Zombie;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -57,41 +58,10 @@ namespace Systems
                     continue;
                 }
 
-                float zombieHealth = math.max(
-                    1f,
-                    config.ZombieMaxHealth
-                );
-                UnityEngine.Debug.Log(
-                    $"Zombie transformation: Entity={entity}, " +
-                    $"ReviveElapsedTime={deathProgress.ValueRO.ReviveElapsedTime}"
-                );
-                // Помечаем существующую сущность как зомби.
-                ecb.AddComponent<ZombieTag>(entity);
-
-                ecb.AddComponent(entity, new ZombieMovement
-                {
-                    Speed = movement.ValueRO.Speed,
-                    RotationSpeed = movement.ValueRO.RotationSpeed
-                });
-
-                ecb.AddComponent(entity, new ZombieTarget
-                {
-                    Target = Entity.Null
-                });
-
-                ecb.AddComponent(entity, new ZombieAttack
-                {
-                    Damage = config.ZombieDamage,
-                    AttackRange = 1.8f,
-                    AttackCooldown = 1.5f,
-                    CooldownRemaining = 0f
-                });
-
-                ecb.AddComponent(entity, new ZombieHealth
-                {
-                    Current = zombieHealth,
-                    Max = zombieHealth
-                });
+                ZombieComponentFactory.AddComponents(
+                    ecb,
+                    entity,
+                    config);
 
                 // Меняем состояние, не создавая новую сущность.
                 ecb.SetComponent(entity, new CitizenStateComponent
