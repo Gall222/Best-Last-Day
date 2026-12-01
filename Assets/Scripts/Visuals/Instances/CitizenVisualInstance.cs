@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
+using Visuals.Animation;
 
 namespace Visuals.Instances
 {
@@ -12,7 +13,8 @@ namespace Visuals.Instances
         public SkinnedMeshRenderer SkinRenderer;
 
         public readonly List<SkinMaterialSlot> SkinSlots = new();
-
+        public ZombieAnimationEventReceiver ZombieAnimationEvents;
+        
         public bool UpperBodyAttackStarted;
         public int LastAnimationState = -1;
         public int LastBodyAnimationState = -1;
@@ -21,6 +23,7 @@ namespace Visuals.Instances
         public float3 LastEntityPosition;
         public bool HasPreviousEntityPosition;
         public bool IsExternal;
+        public bool UpperBodyAttackHitReported;
 
         public sealed class SkinMaterialSlot
         {

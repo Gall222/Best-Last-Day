@@ -97,5 +97,10 @@ namespace Visuals.Animation
         {
             return _animatorDriver.UpdateUpperBodyAttack(visual);
         }
+        
+        public bool IsZombieAttackHitTime(CitizenVisualInstance visual)
+        {
+            return _animatorDriver.IsUpperBodyAttackHitTime(visual);
+        }
     }
 }

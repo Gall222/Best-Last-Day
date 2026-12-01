@@ -196,6 +196,7 @@ namespace Visuals.Managers
             }
         }
         
+
         public bool RegisterExistingVisual(Entity entity, GameObject gameObject)
         {
             if (gameObject == null ||
@@ -203,11 +204,15 @@ namespace Visuals.Managers
                 _pendingVisuals.ContainsKey(entity))
                 return false;
 
+            Animator animator = gameObject.GetComponentInChildren<Animator>(true);
+
             var visual = new CitizenVisualInstance
             {
                 GameObject = gameObject,
                 Transform = gameObject.transform,
-                Animator = gameObject.GetComponentInChildren<Animator>(true),
+                Animator = animator,
+                ZombieAnimationEvents =
+                    ZombieAnimationEventReceiver.GetOrAdd(animator),
                 SkinRenderer = gameObject.GetComponentInChildren<SkinnedMeshRenderer>(true),
                 IsExternal = true
             };
@@ -216,5 +221,6 @@ namespace Visuals.Managers
 
             return true;
         }
+
     }
 }

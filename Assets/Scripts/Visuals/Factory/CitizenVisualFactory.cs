@@ -1,6 +1,8 @@
-﻿using Settings;
+﻿
+using Settings;
 using Unity.Entities;
 using UnityEngine;
+using Visuals.Animation;
 using Visuals.Instances;
 using Random = UnityEngine.Random;
 
@@ -49,6 +51,8 @@ namespace Visuals.Factory
             Animator animator =
                 gameObject.GetComponentInChildren<Animator>(true);
 
+            ZombieAnimationEventReceiver animationEvents = null;
+
             if (animator == null)
             {
                 Debug.LogError(
@@ -59,6 +63,9 @@ namespace Visuals.Factory
             else
             {
                 animator.speed = Random.Range(0.9f, 1.0f);
+
+                animationEvents =
+                    ZombieAnimationEventReceiver.GetOrAdd(animator);
             }
 
             return new CitizenVisualInstance
@@ -66,6 +73,7 @@ namespace Visuals.Factory
                 GameObject = gameObject,
                 Transform = gameObject.transform,
                 Animator = animator,
+                ZombieAnimationEvents = animationEvents,
                 SkinRenderer =
                     gameObject.GetComponentInChildren<SkinnedMeshRenderer>(true)
             };

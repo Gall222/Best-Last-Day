@@ -119,6 +119,7 @@ namespace Visuals.Animation
                 return;
             
             visual.UpperBodyAttackStarted = false;
+            visual.UpperBodyAttackHitReported = false;
             
             visual.Animator.SetInteger(
                 AnimatorStateHashes.UpperBodyAttack,
@@ -182,6 +183,31 @@ namespace Visuals.Animation
             }
 
             return false;
+        }
+        
+        public bool IsUpperBodyAttackHitTime(CitizenVisualInstance visual)
+        {
+            if (visual == null || visual.Animator == null ||
+                visual.UpperBodyAttackHitReported)
+                return false;
+
+            const int attackLayer = 1;
+
+            Animator animator = visual.Animator;
+
+            if (animator.IsInTransition(attackLayer))
+                return false;
+
+            AnimatorStateInfo stateInfo =
+                animator.GetCurrentAnimatorStateInfo(attackLayer);
+
+            if (!visual.UpperBodyAttackStarted ||
+                stateInfo.normalizedTime < 0.5f)
+                return false;
+
+            visual.UpperBodyAttackHitReported = true;
+            
+            return true;
         }
     }
 }

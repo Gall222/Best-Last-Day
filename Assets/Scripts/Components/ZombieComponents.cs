@@ -33,6 +33,9 @@ namespace Components
 
         public ZombieAttackState State;
         public int AttackType;
+        
+        public byte HitPending;
+        public byte HitApplied;
     }
 
     public struct ZombieHealth : IComponentData

@@ -59,11 +59,22 @@ namespace Visuals.Managers
             }
             else if (attack.State == ZombieAttackState.Attacking)
             {
+                if (attack.HitApplied == 0 &&
+                    _animationController.IsZombieAttackHitTime(visual))
+                {
+                    attack.HitPending = 1;
+                }
+
                 if (!_animationController.UpdateZombieAttack(visual))
+                {
+                    entityManager.SetComponentData(entity, attack);
                     return;
+                }
 
                 attack.State = ZombieAttackState.None;
                 attack.AttackType = 0;
+                attack.HitPending = 0;
+                attack.HitApplied = 0;
 
                 entityManager.SetComponentData(entity, attack);
             }
