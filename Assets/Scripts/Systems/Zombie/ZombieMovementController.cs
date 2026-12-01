@@ -18,18 +18,12 @@ namespace Systems.Zombie
 
             float distance = math.length(direction);
 
-            if (distance <= stopDistance || distance < 0.0001f)
+            if (distance < 0.0001f)
                 return;
 
             float3 horizontalDirection = direction / distance;
 
-            float step = math.min(
-                movement.Speed * deltaTime,
-                distance - stopDistance
-            );
-
-            transform.Position += horizontalDirection * step;
-
+            // Поворачиваемся к цели даже без перемещения.
             quaternion targetRotation = quaternion.LookRotationSafe(
                 horizontalDirection,
                 math.up()
@@ -40,6 +34,17 @@ namespace Systems.Zombie
                 targetRotation,
                 math.saturate(movement.RotationSpeed * deltaTime)
             );
+
+            // Если достигли дистанции атаки, остаёмся на месте.
+            if (distance <= stopDistance)
+                return;
+
+            float step = math.min(
+                movement.Speed * deltaTime,
+                distance - stopDistance
+            );
+
+            transform.Position += horizontalDirection * step;
         }
     }
 }

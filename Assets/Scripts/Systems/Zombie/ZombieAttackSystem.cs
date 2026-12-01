@@ -64,6 +64,25 @@ namespace Systems.Zombie
                     attackData.AttackRange)
                     continue;
 
+                float3 directionToTarget =
+                    transformLookup[targetEntity].Position -
+                    transform.ValueRO.Position;
+
+                directionToTarget.y = 0f;
+
+                if (math.lengthsq(directionToTarget) < 0.0001f)
+                    continue;
+
+                directionToTarget = math.normalize(directionToTarget);
+
+                float3 forward = math.forward(transform.ValueRO.Rotation);
+
+                float dot = math.dot(forward, directionToTarget);
+
+                // Ждём, пока зомби повернётся достаточно близко к цели.
+                if (dot < 0.95f)
+                    continue;
+                
                 // Запускаем анимацию обычной атаки верхней частью тела.
                 attackData.State = ZombieAttackState.Starting;
                 attackData.AttackType = 2;

@@ -29,6 +29,10 @@ namespace Systems.Zombie
                 // Не двигаемся, пока зомби падает или встаёт.
                 if (knockdown.ValueRO.State != BodyState.Standing)
                     continue;
+                
+                // Не меняем положение и направление во время атаки.
+                if (attack.ValueRO.State != ZombieAttackState.None)
+                    continue;
 
                 Entity targetEntity = target.ValueRO.Target;
 
