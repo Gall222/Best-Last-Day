@@ -2,6 +2,7 @@ using Components;
 using Settings;
 using Unity.Entities;
 using UnityEngine;
+using Unity.Mathematics;
 
 namespace Authoring
 {
@@ -34,16 +35,27 @@ namespace Authoring
                 DependsOn(authoring.settings);
 
                 Entity entity = GetEntity(TransformUsageFlags.None);
-
+                
                 AddComponent(entity, new CitizenSpawnConfig
                 {
-                    Count = Mathf.Max(0, authoring.settings.count),
+                    Count = authoring.settings.count,
                     HasSpawned = false,
-
                     Speed = authoring.settings.speed,
                     RunSpeed = authoring.settings.runSpeed,
                     RotationSpeed = authoring.settings.rotationSpeed,
-                    MaxHealth = authoring.settings.maxHealth
+                    MaxHealth = authoring.settings.maxHealth,
+                    AggressionRange = new float2(
+                        authoring.settings.aggression.Min, authoring.settings.aggression.Max),
+                    CourageRange = new float2(
+                        authoring.settings.courage.Min, authoring.settings.courage.Max),
+                    FearRange = new float2(
+                        authoring.settings.fear.Min, authoring.settings.fear.Max),
+                    CuriosityRange = new float2(
+                        authoring.settings.curiosity.Min, authoring.settings.curiosity.Max),
+                    PanicResistanceRange = new float2(
+                        authoring.settings.panicResistance.Min, authoring.settings.panicResistance.Max),
+                    ClumsinessRange = new float2(
+                        authoring.settings.clumsiness.Min, authoring.settings.clumsiness.Max)
                 });
 
                 var buffer =

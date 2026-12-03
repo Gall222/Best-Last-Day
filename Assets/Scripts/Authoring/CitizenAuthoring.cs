@@ -1,4 +1,4 @@
-
+using Settings;
 using Components;
 using Unity.Entities;
 using UnityEngine;
@@ -8,6 +8,9 @@ namespace Authoring
 {
     public class CitizenAuthoring : MonoBehaviour
     {
+        [Header("Personality")]
+        public CitizenSpawnSettings personalitySettings;
+        
         [Header("Movement")]
         public float speed = 1.5f;
         public float rotationSpeed = 5f;
@@ -22,6 +25,17 @@ namespace Authoring
         {
             public override void Bake(CitizenAuthoring authoring)
             {
+                if (authoring.personalitySettings == null)
+                {
+                    Debug.LogError(
+                        "CitizenSpawnSettings not assigned!",
+                        authoring
+                    );
+                    return;
+                }
+
+                DependsOn(authoring.personalitySettings);
+                
                 Entity entity = GetEntity(
                     TransformUsageFlags.Dynamic
                 );
@@ -50,14 +64,22 @@ namespace Authoring
                     (uint)(entity.Index + 1)
                 );
 
+                var settings = authoring.personalitySettings;
+
                 var personality = new AgentPersonality
                 {
-                    Aggression = random.NextFloat(0.1f, 0.8f),
-                    Courage = random.NextFloat(0.1f, 0.9f),
-                    Fear = random.NextFloat(0.2f, 0.9f),
-                    Curiosity = random.NextFloat(0.1f, 0.9f),
-                    PanicResistance = random.NextFloat(0.1f, 0.9f),
-                    Clumsiness = random.NextFloat(0.05f, 0.5f)
+                    Aggression = random.NextFloat(
+                        settings.aggression.Min, settings.aggression.Max),
+                    Courage = random.NextFloat(
+                        settings.courage.Min, settings.courage.Max),
+                    Fear = random.NextFloat(
+                        settings.fear.Min, settings.fear.Max),
+                    Curiosity = random.NextFloat(
+                        settings.curiosity.Min, settings.curiosity.Max),
+                    PanicResistance = random.NextFloat(
+                        settings.panicResistance.Min, settings.panicResistance.Max),
+                    Clumsiness = random.NextFloat(
+                        settings.clumsiness.Min, settings.clumsiness.Max)
                 };
 
                 AddComponent(entity, personality);

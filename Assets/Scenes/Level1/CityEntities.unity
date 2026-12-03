@@ -775,6 +775,10 @@ MonoBehaviour:
   zombieMaxHealth: 150
   zombieDamage: 20
   attackStopDistanceMultiplier: 0.85
+  zombieSpeed: 1.8
+  zombieRotationSpeed: 7
+  zombieAttackRange: 1
+  zombieAttackCooldown: 0.5
 --- !u!4 &1177200425
 Transform:
   m_ObjectHideFlags: 0

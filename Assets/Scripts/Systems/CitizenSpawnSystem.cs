@@ -1,4 +1,5 @@
 using Components;
+using Systems.Spawning;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -17,18 +18,7 @@ namespace Systems
         private EntityArchetype _citizenArchetype;
 
         private Random _random;
-
-        // Минимальное расстояние между жителями.
-        private const float MinSpawnDistance = 1.8f;
-
-        // Максимальное смещение от WalkPoint.
-        private const float SpawnRadius = 1.5f;
-
-        // Сколько раз пробуем найти свободное место.
-        private const int MaxPlacementAttempts = 50;
         
-        private const float MaxLateralOffset = 0.4f;
-
         public void OnCreate(ref SystemState state)
         {
             _configQuery = state.GetEntityQuery(
@@ -136,22 +126,6 @@ namespace Systems
                 return;
             }
 
-            // Считаем общий вес вариантов.
-            int totalWeight = 0;
-
-            for (int i = 0; i < variants.Length; i++)
-            {
-                totalWeight += math.max(1, variants[i].Weight);
-            }
-
-            if (totalWeight <= 0)
-            {
-                UnityEngine.Debug.LogError(
-                    "CitizenSpawnSystem: нет корректных визуальных вариантов!"
-                );
-                return;
-            }
-
             // Запоминаем позиции уже существующих жителей.
             using var existingTransforms =
                 _citizensQuery.ToComponentDataArray<LocalTransform>(
@@ -166,82 +140,18 @@ namespace Systems
                 occupiedPositions.Add(transform.Position);
             }
 
-            float minDistanceSq =
-                MinSpawnDistance * MinSpawnDistance;
-
             int createdCount = 0;
 
             for (int i = 0; i < config.Count; i++)
             {
-                // Ищем свободное место.
-                bool positionFound = false;
-
-                float3 spawnPosition = float3.zero;
-                Entity startPoint = Entity.Null;
-
-                for (int attempt = 0;
-                     attempt < MaxPlacementAttempts;
-                     attempt++)
-                {
-                    // Случайная точка маршрута.
-                    int pointIndex = _random.NextInt(
-                        0,
-                        walkPointEntities.Length
-                    );
-
-                    float3 pointPosition =
-                        walkPoints[pointIndex].Position;
-
-                    // Случайное смещение в пределах круга.
-                    float angle = _random.NextFloat(
-                        0f,
-                        math.PI * 2f
-                    );
-
-                    float radius = math.sqrt(
-                        _random.NextFloat()
-                    ) * SpawnRadius;
-
-                    float3 offset = new float3(
-                        math.cos(angle) * radius,
-                        0f,
-                        math.sin(angle) * radius
-                    );
-
-                    float3 candidatePosition =
-                        pointPosition + offset;
-
-                    // Проверяем расстояние до занятых мест.
-                    bool isOccupied = false;
-
-                    for (int j = 0;
-                         j < occupiedPositions.Length;
-                         j++)
-                    {
-                        float3 difference =
-                            candidatePosition - occupiedPositions[j];
-
-                        // Только горизонтальное расстояние.
-                        difference.y = 0f;
-
-                        if (math.lengthsq(difference) < minDistanceSq)
-                        {
-                            isOccupied = true;
-                            break;
-                        }
-                    }
-
-                    if (isOccupied)
-                        continue;
-
-                    spawnPosition = candidatePosition;
-                    startPoint = walkPointEntities[pointIndex];
-
-                    positionFound = true;
-                    break;
-                }
-
-                if (!positionFound)
+                // Ищем свободную позицию для жителя.
+                if (!CitizenSpawnPlacement.TryFindPosition(
+                        walkPointEntities,
+                        walkPoints,
+                        occupiedPositions,
+                        ref _random,
+                        out float3 spawnPosition,
+                        out Entity startPoint))
                 {
                     UnityEngine.Debug.LogWarning(
                         "CitizenSpawnSystem: не удалось найти " +
@@ -252,149 +162,26 @@ namespace Systems
                 }
 
                 // Выбираем визуальный вариант с учётом веса.
-                int value = _random.NextInt(0, totalWeight);
-
-                int selectedVariantId = -1;
-
-                for (int j = 0; j < variants.Length; j++)
-                {
-                    value -= math.max(1, variants[j].Weight);
-
-                    if (value < 0)
-                    {
-                        selectedVariantId = variants[j].VariantId;
-                        break;
-                    }
-                }
+                int selectedVariantId = CitizenSpawnVariantSelector.Select(
+                    variants,
+                    ref _random
+                );
 
                 if (selectedVariantId < 0)
                     continue;
-
-                // Создаём пустую Entity с нужным набором компонентов.
-                Entity citizen = entityManager.CreateEntity(
-                    _citizenArchetype
-                );
-
-                // Позиция и поворот.
-                entityManager.SetComponentData(
-                    citizen,
-                    LocalTransform.FromPositionRotationScale(
-                        spawnPosition,
-                        quaternion.identity,
-                        1f
-                    )
-                );
-
-                // Начальное состояние.
-                entityManager.SetComponentData(
-                    citizen,
-                    new CitizenStateComponent
-                    {
-                        Value = CitizenState.Walking
-                    }
-                );
-
-                // Параметры движения.
-                entityManager.SetComponentData(
-                    citizen,
-                    new CitizenMovement
-                    {
-                        Speed = config.Speed,
-                        RunSpeed = config.RunSpeed,
-                        RotationSpeed = config.RotationSpeed
-                    }
-                );
                 
-                var personality = new AgentPersonality
-                {
-                    Aggression = _random.NextFloat(0.1f, 0.8f),
-                    Courage = _random.NextFloat(0.1f, 0.9f),
-                    Fear = _random.NextFloat(0.2f, 0.9f),
-                    Curiosity = _random.NextFloat(0.1f, 0.9f),
-                    PanicResistance = _random.NextFloat(0.1f, 0.9f),
-                    Clumsiness = _random.NextFloat(0.05f, 0.5f)
-                };
-                
-                entityManager.SetComponentData(citizen, personality);
-                
-                // Возможность сбивать других жителей.
-                entityManager.SetComponentData(
-                    citizen,
-                    new KnockdownSource
-                    {
-                        CollisionModifier = 1f,
-                        AttackModifier = 1f,
-                        Radius = knockdownConfig.CitizenRadius,
-                        Enabled = 1
-                    }
+                // Создаём жителя и заполняем его компоненты.
+                CitizenSpawnFactory.Create(
+                    entityManager,
+                    _citizenArchetype,
+                    spawnPosition,
+                    startPoint,
+                    config,
+                    knockdownConfig,
+                    selectedVariantId,
+                    i,
+                    ref _random
                 );
-
-// Возможность самому упасть.
-                entityManager.SetComponentData(
-                    citizen,
-                    new KnockdownTarget
-                    {
-                        Susceptibility =
-                            knockdownConfig.CitizenSusceptibility *
-                            (1f + personality.Clumsiness),
-
-                        Radius = knockdownConfig.CitizenRadius,
-                        State = BodyState.Standing,
-                        LyingPose = LyingPose.Back,
-                        Timer = 0f,
-                        CollisionCooldown = 0f
-                    }
-                );
-                
-                entityManager.SetComponentData(citizen, new AgentPerception
-                {
-                    Threat = Entity.Null,
-                    ThreatDistance = float.MaxValue,
-                    HasThreat = 0
-                });
-
-                // Здоровье.
-                entityManager.SetComponentData(
-                    citizen,
-                    new CitizenHealth
-                    {
-                        Current = config.MaxHealth,
-                        Max = config.MaxHealth
-                    }
-                );
-
-                // Внешность.
-                entityManager.SetComponentData(
-                    citizen,
-                    new CitizenAppearance
-                    {
-                        VariantId = selectedVariantId
-                    }
-                );
-
-                // Начальная навигация.
-                entityManager.SetComponentData(
-                    citizen,
-                    new CitizenNavigation
-                    {
-                        CurrentPoint = startPoint,
-                        TargetPosition = spawnPosition,
-
-                        LateralOffset = _random.NextFloat(
-                            -MaxLateralOffset,
-                            MaxLateralOffset
-                        ),
-
-                        Random = Random.CreateFromIndex((uint)(i + 1000))
-                    }
-                );
-                
-                entityManager.SetComponentData(citizen, new AgentDecision
-                {
-                    Action = AgentAction.None,
-                    Target = Entity.Null,
-                    Cooldown = 0f
-                });
 
                 // Занимаем найденное место.
                 occupiedPositions.Add(spawnPosition);
