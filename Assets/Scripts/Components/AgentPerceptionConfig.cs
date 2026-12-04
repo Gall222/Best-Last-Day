@@ -1,0 +1,30 @@
+﻿using Unity.Entities;
+
+namespace Components
+{
+    public struct AgentPerceptionConfig : IComponentData
+    {
+        public float DetectionRadius;
+        public float ForgetThreatRadius;
+        public float AttackDistance;
+        public float DecisionCooldown;
+        
+        // Panic
+        public float PanicBaseScore;
+        public float PanicFearWeight;
+        public float PanicLowCourageWeight;
+        public float PanicLowResistanceWeight;
+        public float PanicProximityWeight;
+
+        // Attack
+        public float AttackAggressionWeight;
+        public float AttackCourageWeight;
+        public float AttackLowFearWeight;
+        public float AttackFalloffDistance;
+
+        // Observe
+        public float ObserveCuriosityWeight;
+        public float ObservePanicResistanceWeight;
+        public float ObserveCourageWeight;
+    }
+}

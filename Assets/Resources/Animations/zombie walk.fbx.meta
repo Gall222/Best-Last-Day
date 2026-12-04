@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 8ffc203f7d00e024baea377bea167f6c
+guid: a446a8c85e88ba84eaa0eb8d09213bb4
 ModelImporter:
   serializedVersion: 24200
   internalIDToNameTable: []
@@ -31,11 +31,11 @@ ModelImporter:
     extraUserProperties: []
     clipAnimations:
     - serializedVersion: 16
-      name: zombie walk
+      name: Zombie Walk
       takeName: mixamo.com
       internalID: -203655887218126122
       firstFrame: 0
-      lastFrame: 121
+      lastFrame: 65
       wrapMode: 0
       orientationOffsetY: 0
       level: 0

@@ -8,6 +8,7 @@ namespace Components
     {
         Walking,
         Idle,
+        Observing,
         Talking,
         Injured,
         Panic,

@@ -44,5 +44,8 @@ namespace Visuals.Animation.Constants
         
         public static readonly int UpperBodyAttack =
             Animator.StringToHash("UpperBodyAttack");
+        
+        public static readonly int AttackVariant =
+            Animator.StringToHash("AttackVariant");
     }
 }

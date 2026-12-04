@@ -20,13 +20,14 @@ namespace Systems.Zombie
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
 
-            foreach (var (attack, target, transform, knockdown)
+            foreach (var (attack, target, transform, knockdown, entity)
                      in SystemAPI.Query<
                              RefRW<ZombieAttack>,
                              RefRO<ZombieTarget>,
                              RefRO<LocalTransform>,
                              RefRO<KnockdownTarget>>()
-                         .WithAll<ZombieTag>())
+                         .WithAll<ZombieTag>()
+                         .WithEntityAccess())
             {
                 if (knockdown.ValueRO.State != BodyState.Standing)
                     continue;
@@ -82,12 +83,14 @@ namespace Systems.Zombie
                 // Ждём, пока зомби повернётся достаточно близко к цели.
                 if (dot < 0.95f)
                     continue;
-                
+                UnityEngine.Debug.Log(
+                    $"NEW ATTACK: Entity={entity.Index}, " +
+                    $"Cooldown={attackData.CooldownRemaining:F3}, " +
+                    $"State={attackData.State}"
+                );
                 // Запускаем анимацию обычной атаки верхней частью тела.
                 attackData.State = ZombieAttackState.Starting;
-                attackData.AttackType = 2;
-
-                attackData.CooldownRemaining = attackData.AttackCooldown;
+                attackData.AttackType = 100;
             }
         }
     }

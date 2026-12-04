@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using Settings;
+using UnityEngine;
 using Visuals.Instances;
 using Random = UnityEngine.Random;
 using Visuals.Animation.Constants;
@@ -7,6 +8,20 @@ namespace Visuals.Animation
 {
     public sealed class CitizenAnimatorDriver
     {
+        private readonly AnimationVariantSettings _variantSettings;
+        
+        private static readonly int[] AttackStateHashes =
+        {
+            Animator.StringToHash("HumanHandAttack"),
+            Animator.StringToHash("ZombieHandAttack"),
+            Animator.StringToHash("ZombieNeckBite")
+        };
+        
+        public CitizenAnimatorDriver(AnimationVariantSettings variantSettings)
+        {
+            _variantSettings = variantSettings;
+        }
+        
         public void Play(
             CitizenVisualInstance visual,
             CitizenAnimationState animationState)
@@ -120,6 +135,8 @@ namespace Visuals.Animation
             
             visual.UpperBodyAttackStarted = false;
             visual.UpperBodyAttackHitReported = false;
+            visual.UpperBodyAttackFinishing = false;
+            SetRandomAttackVariant(visual.Animator, attackType);
             
             visual.Animator.SetInteger(
                 AnimatorStateHashes.UpperBodyAttack,
@@ -143,43 +160,50 @@ namespace Visuals.Animation
             if (visual == null || visual.Animator == null)
                 return false;
 
-            int attackType = visual.Animator.GetInteger(
+            const int attackLayer = 1;
+
+            Animator animator = visual.Animator;
+
+            if (visual.UpperBodyAttackFinishing)
+            {
+                if (animator.IsInTransition(attackLayer))
+                    return false;
+
+                AnimatorStateInfo currentState =
+                    animator.GetCurrentAnimatorStateInfo(attackLayer);
+
+                if (!IsAttackState(currentState))
+                {
+                    visual.UpperBodyAttackFinishing = false;
+                    visual.UpperBodyAttackStarted = false;
+                    return true;
+                }
+
+                return false;
+            }
+
+            int attackType = animator.GetInteger(
                 AnimatorStateHashes.UpperBodyAttack);
 
             if (attackType == 0)
                 return false;
 
-            const int attackLayer = 1;
-
-            Animator animator = visual.Animator;
-
             AnimatorStateInfo stateInfo =
                 animator.GetCurrentAnimatorStateInfo(attackLayer);
 
-            var clips = animator.GetCurrentAnimatorClipInfo(attackLayer);
-
-            bool isAttackClip = false;
-
-            foreach (var clipInfo in clips)
-            {
-                if (clipInfo.clip.name == "zombie attack")
-                {
-                    isAttackClip = true;
-                    break;
-                }
-            }
-
-            if (isAttackClip)
+            if (IsAttackState(stateInfo))
                 visual.UpperBodyAttackStarted = true;
 
             if (visual.UpperBodyAttackStarted &&
-                isAttackClip &&
+                IsAttackState(stateInfo) &&
                 !animator.IsInTransition(attackLayer) &&
                 stateInfo.normalizedTime >= 1f)
             {
+                visual.UpperBodyAttackFinishing = true;
+
                 ResetUpperBodyAttack(visual);
-                visual.UpperBodyAttackStarted = false;
-                return true;
+
+                return false;
             }
 
             return false;
@@ -208,6 +232,39 @@ namespace Visuals.Animation
             visual.UpperBodyAttackHitReported = true;
             
             return true;
+        }
+        
+        private static bool IsAttackState(AnimatorStateInfo stateInfo)
+        {
+            foreach (int stateHash in AttackStateHashes)
+            {
+                if (stateInfo.shortNameHash == stateHash)
+                    return true;
+            }
+
+            return false;
+        }
+        
+        private void SetRandomAttackVariant(
+            Animator animator,
+            int attackType)
+        {
+            int variantCount = attackType switch
+            {
+                1 => _variantSettings.humanHandAttackVariants,
+                100 => _variantSettings.zombieHandAttackVariants,
+                _ => 0
+            };
+
+            if (variantCount <= 0)
+                return;
+
+            int variant = Random.Range(0, variantCount);
+
+            animator.SetFloat(
+                AnimatorStateHashes.AttackVariant,
+                variant
+            );
         }
     }
 }

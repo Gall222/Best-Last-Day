@@ -1,4 +1,5 @@
 ﻿using Components;
+using Settings;
 using Visuals.Instances;
 
 namespace Visuals.Animation
@@ -8,10 +9,11 @@ namespace Visuals.Animation
         private readonly CitizenAnimationSelector _selector;
         private readonly CitizenAnimatorDriver _animatorDriver;
 
-        public CitizenAnimationController()
+        public CitizenAnimationController(
+            AnimationVariantSettings variantSettings)
         {
             _selector = new CitizenAnimationSelector();
-            _animatorDriver = new CitizenAnimatorDriver();
+            _animatorDriver = new CitizenAnimatorDriver(variantSettings);
         }
 
         public void UpdateAnimation(

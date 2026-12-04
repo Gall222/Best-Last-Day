@@ -8,14 +8,16 @@ namespace Systems
 [UpdateAfter(typeof(AgentPerceptionSystem))]
 public partial struct AgentDecisionSystem : ISystem
 {
-    private const float DetectionRadius = 12f;
-    private const float AttackDistance = 3f;
-    private const float DecisionCooldown = 1.5f;
-
     public void OnUpdate(ref SystemState state)
     {
         float deltaTime = SystemAPI.Time.DeltaTime;
-
+        
+        if (!SystemAPI.TryGetSingleton<AgentPerceptionConfig>(
+                out var config))
+        {
+            return;
+        }
+        
         foreach (var (decision, perception, personality) in
                  SystemAPI.Query<
                      RefRW<AgentDecision>,
@@ -50,34 +52,43 @@ public partial struct AgentDecisionSystem : ISystem
 
             // Чем ближе зомби, тем выше опасность.
             float proximity = math.saturate(
-                1f - distance / DetectionRadius
+                1f - distance / config.DetectionRadius
             );
 
             // Паника — базовая реакция большинства жителей.
             float panicScore =
-                0.35f +
-                p.Fear * 0.30f +
-                (1f - p.Courage) * 0.20f +
-                (1f - p.PanicResistance) * 0.20f +
-                proximity * 0.25f;
+                config.PanicBaseScore +
+                p.Fear * config.PanicFearWeight +
+                (1f - p.Courage) * config.PanicLowCourageWeight +
+                (1f - p.PanicResistance) * config.PanicLowResistanceWeight +
+                proximity * config.PanicProximityWeight;
 
             // Атаковать будут преимущественно смелые и агрессивные.
             float attackScore =
-                p.Aggression * 0.45f +
-                p.Courage * 0.35f +
-                (1f - p.Fear) * 0.20f;
+                p.Aggression * config.AttackAggressionWeight +
+                p.Courage * config.AttackCourageWeight +
+                (1f - p.Fear) * config.AttackLowFearWeight;
 
-            float attackDistanceFactor = math.saturate(
-                1f - math.max(0f, distance - AttackDistance) / 6f
-            );
+            float attackDistanceFactor = 0f;
+            if (distance <= config.AttackDistance)
+            {
+                attackDistanceFactor = 1f;
+            }
+            else if (config.AttackFalloffDistance > 0f)
+            {
+                attackDistanceFactor = math.saturate(
+                    1f - (distance - config.AttackDistance) /
+                    config.AttackFalloffDistance
+                );
+            }
 
             attackScore *= attackDistanceFactor;
 
             // Наблюдение — для любопытных и устойчивых к панике.
             float observeScore =
-                p.Curiosity * 0.25f +
-                p.PanicResistance * 0.20f +
-                p.Courage * 0.15f;
+                p.Curiosity * config.ObserveCuriosityWeight +
+                p.PanicResistance * config.ObservePanicResistanceWeight +
+                p.Courage * config.ObserveCourageWeight;
 
             // Выбираем действие с наибольшей оценкой.
             AgentAction selectedAction = AgentAction.Observe;
@@ -99,7 +110,7 @@ public partial struct AgentDecisionSystem : ISystem
             // Сохраняем результат.
             currentDecision.Action = selectedAction;
             currentDecision.Target = perception.ValueRO.Threat;
-            currentDecision.Cooldown = DecisionCooldown;
+            currentDecision.Cooldown = config.DecisionCooldown;
 
             currentDecision.PanicScore = panicScore;
             currentDecision.AttackScore = attackScore;

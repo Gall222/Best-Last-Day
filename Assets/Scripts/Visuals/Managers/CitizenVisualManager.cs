@@ -14,7 +14,9 @@ namespace Visuals.Managers
 {
     public class CitizenVisualManager : MonoBehaviour
     {
-        [Header("Settings")] [SerializeField] private CitizenSpawnSettings settings;
+        [Header("Settings")]
+        [SerializeField] private CitizenSpawnSettings settings;
+        [SerializeField] private AnimationVariantSettings animationVariantSettings;
 
         [Header("Visuals")] [SerializeField] private UnityEngine.Transform visualsRoot;
 
@@ -40,10 +42,12 @@ namespace Visuals.Managers
 
         private void Initialize()
         {
-            if (settings == null || visualsRoot == null)
+            if (settings == null ||
+                animationVariantSettings == null ||
+                visualsRoot == null)
             {
                 Debug.LogError(
-                    "CitizenVisualManager: Settings или VisualsRoot не назначен!",
+                    "CitizenVisualManager: Settings, AnimationVariantSettings или VisualsRoot не назначен!",
                     this
                 );
 
@@ -78,7 +82,9 @@ namespace Visuals.Managers
 
             _skinController = new CitizenSkinController();
 
-            var animationController = new CitizenAnimationController();
+            var animationController = new CitizenAnimationController(
+                animationVariantSettings
+            );
 
             _entityVisualUpdater = new CitizenEntityVisualUpdater(
                 _skinController,

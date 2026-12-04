@@ -15,6 +15,7 @@ namespace Visuals.Instances
         public readonly List<SkinMaterialSlot> SkinSlots = new();
         public ZombieAnimationEventReceiver ZombieAnimationEvents;
         
+        public bool UpperBodyAttackFinishing;
         public bool UpperBodyAttackStarted;
         public int LastAnimationState = -1;
         public int LastBodyAnimationState = -1;

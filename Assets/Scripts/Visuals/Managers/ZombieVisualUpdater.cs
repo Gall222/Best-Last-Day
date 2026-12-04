@@ -1,8 +1,8 @@
-﻿
-using Components;
+﻿using Components;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
+using UnityEngine;
 using Visuals.Animation;
 using Visuals.Instances;
 
@@ -35,19 +35,47 @@ namespace Visuals.Managers
                 bodyState.LyingPose,
                 isMoving);
 
-            UpdateAttack(entityManager, entity, visual);
+            UpdateAttack(entityManager, entity, visual, bodyState.State);
         }
 
         private void UpdateAttack(
             EntityManager entityManager,
             Entity entity,
-            CitizenVisualInstance visual)
+            CitizenVisualInstance visual,
+            BodyState bodyState)
         {
             if (!entityManager.HasComponent<ZombieAttack>(entity))
                 return;
 
             var attack = entityManager.GetComponentData<ZombieAttack>(entity);
 
+            if (bodyState != BodyState.Standing)
+            {
+                if (attack.State != ZombieAttackState.None ||
+                    visual.UpperBodyAttackStarted ||
+                    visual.UpperBodyAttackFinishing)
+                {
+                    visual.Animator.SetInteger(
+                        Animator.StringToHash("UpperBodyAttack"),
+                        0
+                    );
+
+                    visual.UpperBodyAttackStarted = false;
+                    visual.UpperBodyAttackFinishing = false;
+                    visual.UpperBodyAttackHitReported = false;
+
+                    attack.State = ZombieAttackState.None;
+                    attack.AttackType = 0;
+                    attack.HitPending = 0;
+                    attack.HitApplied = 0;
+                    attack.CooldownRemaining = attack.AttackCooldown;
+
+                    entityManager.SetComponentData(entity, attack);
+                }
+
+                return;
+            }
+            
             if (attack.State == ZombieAttackState.Starting)
             {
                 _animationController.PlayZombieAttack(
@@ -75,6 +103,7 @@ namespace Visuals.Managers
                 attack.AttackType = 0;
                 attack.HitPending = 0;
                 attack.HitApplied = 0;
+                attack.CooldownRemaining = attack.AttackCooldown;
 
                 entityManager.SetComponentData(entity, attack);
             }

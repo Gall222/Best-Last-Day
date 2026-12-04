@@ -3,7 +3,6 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
-using UnityEngine;
 
 namespace Systems
 {
@@ -11,9 +10,6 @@ namespace Systems
     public partial struct AgentPerceptionSystem : ISystem
     {
         private EntityQuery _zombieQuery;
-
-        private const float DetectionRadius = 12f;
-        private const float ForgetThreatRadius = 15f;
         
         public void OnCreate(ref SystemState state)
         {
@@ -34,8 +30,16 @@ namespace Systems
             var zombieLookup =
                 SystemAPI.GetComponentLookup<ZombieTag>(true);
 
-            float detectionRadiusSq = DetectionRadius * DetectionRadius;
-            float forgetThreatRadiusSq = ForgetThreatRadius * ForgetThreatRadius;
+            if (!SystemAPI.TryGetSingleton<AgentPerceptionConfig>(
+                    out var config))
+            {
+                return;
+            }
+            
+            float detectionRadiusSq =
+                config.DetectionRadius * config.DetectionRadius;
+            float forgetThreatRadiusSq =
+                config.ForgetThreatRadius * config.ForgetThreatRadius;
 
             foreach (var (perception, transform) in
                      SystemAPI.Query<
