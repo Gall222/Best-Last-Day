@@ -88,11 +88,16 @@ namespace Visuals.Animation
             _animatorDriver.Play(visual, animationState);
         }
         
-        public void PlayZombieAttack(
+        public CitizenAnimatorDriver.AttackStartStatus UpdateZombieAttackStart(
             CitizenVisualInstance visual,
             int attackType)
         {
-            _animatorDriver.PlayUpperBodyAttack(visual, attackType);
+            return _animatorDriver.UpdateUpperBodyAttackStart(visual, attackType);
+        }
+
+        public void CancelZombieAttack(CitizenVisualInstance visual)
+        {
+            _animatorDriver.CancelUpperBodyAttack(visual);
         }
 
         public bool UpdateZombieAttack(CitizenVisualInstance visual)

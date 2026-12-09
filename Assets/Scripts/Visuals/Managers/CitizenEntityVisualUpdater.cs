@@ -80,5 +80,18 @@ namespace Visuals.Managers
 
             _skinController.UpdateDeathAmount(visual, deathAmount);
         }
+
+        public void UpdateWithoutVisual(
+            EntityManager entityManager,
+            Entity entity)
+        {
+            if (!entityManager.HasComponent<ZombieTag>(entity) ||
+                !entityManager.HasComponent<KnockdownTarget>(entity))
+                return;
+
+            _zombieVisualUpdater.HandleMissingVisual(
+                entityManager,
+                entity);
+        }
     }
 }

@@ -1,4 +1,4 @@
-﻿using Settings;
+using Settings;
 using UnityEngine;
 using Visuals.Instances;
 using Random = UnityEngine.Random;
@@ -8,20 +8,20 @@ namespace Visuals.Animation
 {
     public sealed class CitizenAnimatorDriver
     {
-        private readonly AnimationVariantSettings _variantSettings;
-        
-        private static readonly int[] AttackStateHashes =
+        public enum AttackStartStatus : byte
         {
-            AnimatorStateHashes.HumanHandAttack,
-            AnimatorStateHashes.ZombieHandAttack,
-            AnimatorStateHashes.ZombieNeckBite
-        };
-        
+            Waiting,
+            Started,
+            Unavailable
+        }
+
+        private readonly AnimationVariantSettings _variantSettings;
+
         public CitizenAnimatorDriver(AnimationVariantSettings variantSettings)
         {
             _variantSettings = variantSettings;
         }
-        
+
         public void Play(
             CitizenVisualInstance visual,
             CitizenAnimationState animationState)
@@ -41,9 +41,9 @@ namespace Visuals.Animation
                 return;
 
             visual.LastReportedFinishedAnimation = -1;
-            
+
             bool isFirstAnimation = visual.LastAnimationState == -1;
-            
+
             visual.Animator.SetInteger(AnimatorStateHashes.AnimState, stateValue);
 
             if (isFirstAnimation)
@@ -75,7 +75,7 @@ namespace Visuals.Animation
 
             animator.Play(stateHash, 0, Random.value);
         }
-        
+
         public bool IsCurrentAnimationFinished(CitizenVisualInstance visual)
         {
             if (visual == null || visual.Animator == null)
@@ -87,7 +87,7 @@ namespace Visuals.Animation
             return !visual.Animator.IsInTransition(0) &&
                    stateInfo.normalizedTime >= 1f;
         }
-        
+
         public bool IsAnimationFinished(
             CitizenVisualInstance visual,
             CitizenAnimationState animationState)
@@ -118,30 +118,52 @@ namespace Visuals.Animation
             return stateInfo.fullPathHash == expectedHash &&
                    stateInfo.normalizedTime >= 1f;
         }
-        
-        public void PlayUpperBodyAttack(
+
+        public AttackStartStatus UpdateUpperBodyAttackStart(
             CitizenVisualInstance visual,
             int attackType)
         {
             if (visual == null || visual.Animator == null)
-                return;
+                return AttackStartStatus.Unavailable;
 
             if (attackType <= 0)
-                return;
+                return AttackStartStatus.Unavailable;
 
-            if (visual.Animator.GetInteger(
-                    AnimatorStateHashes.UpperBodyAttack) == attackType)
-                return;
-            
-            visual.UpperBodyAttackStarted = false;
-            visual.UpperBodyAttackHitReported = false;
-            visual.UpperBodyAttackFinishing = false;
-            SetRandomAttackVariant(visual.Animator, attackType);
-            
-            visual.Animator.SetInteger(
-                AnimatorStateHashes.UpperBodyAttack,
-                attackType
-            );
+            Animator animator = visual.Animator;
+            int expectedStateHash = GetAttackStateHash(attackType);
+            if (expectedStateHash == 0)
+                return AttackStartStatus.Unavailable;
+
+            if (!visual.UpperBodyAttackRequested &&
+                !visual.UpperBodyAttackStarted)
+            {
+                if (animator.IsInTransition(1) ||
+                    animator.GetCurrentAnimatorStateInfo(1).shortNameHash !=
+                    AnimatorStateHashes.UpperBodyAttackEmpty ||
+                    animator.GetInteger(AnimatorStateHashes.UpperBodyAttack) != 0)
+                    return AttackStartStatus.Waiting;
+
+                visual.UpperBodyAttackHitReported = false;
+                visual.UpperBodyAttackFinishing = false;
+                visual.UpperBodyAttackType = attackType;
+                visual.UpperBodyAttackRequested = true;
+                SetRandomAttackVariant(animator, attackType);
+                animator.SetInteger(AnimatorStateHashes.UpperBodyAttack, attackType);
+                return AttackStartStatus.Waiting;
+            }
+
+            if (visual.UpperBodyAttackType != attackType)
+                return AttackStartStatus.Waiting;
+
+            if (!animator.IsInTransition(1) &&
+                animator.GetCurrentAnimatorStateInfo(1).shortNameHash == expectedStateHash)
+            {
+                visual.UpperBodyAttackRequested = false;
+                visual.UpperBodyAttackStarted = true;
+                return AttackStartStatus.Started;
+            }
+
+            return AttackStartStatus.Waiting;
         }
 
         public void ResetUpperBodyAttack(CitizenVisualInstance visual)
@@ -154,7 +176,20 @@ namespace Visuals.Animation
                 0
             );
         }
-        
+
+        public void CancelUpperBodyAttack(CitizenVisualInstance visual)
+        {
+            if (visual == null)
+                return;
+
+            ResetUpperBodyAttack(visual);
+            visual.UpperBodyAttackRequested = false;
+            visual.UpperBodyAttackStarted = false;
+            visual.UpperBodyAttackFinishing = false;
+            visual.UpperBodyAttackHitReported = false;
+            visual.UpperBodyAttackType = 0;
+        }
+
         public bool UpdateUpperBodyAttack(CitizenVisualInstance visual)
         {
             if (visual == null || visual.Animator == null)
@@ -164,51 +199,44 @@ namespace Visuals.Animation
 
             Animator animator = visual.Animator;
 
+            if (!visual.UpperBodyAttackStarted)
+                return false;
+
             if (visual.UpperBodyAttackFinishing)
             {
-                if (animator.IsInTransition(attackLayer))
-                    return false;
-
                 AnimatorStateInfo currentState =
                     animator.GetCurrentAnimatorStateInfo(attackLayer);
 
-                if (!IsAttackState(currentState))
+                if (animator.IsInTransition(attackLayer))
+                    return false;
+
+                if (currentState.shortNameHash ==
+                    AnimatorStateHashes.UpperBodyAttackEmpty)
                 {
                     visual.UpperBodyAttackFinishing = false;
                     visual.UpperBodyAttackStarted = false;
+                    visual.UpperBodyAttackHitReported = false;
+                    visual.UpperBodyAttackType = 0;
                     return true;
                 }
 
                 return false;
             }
 
-            int attackType = animator.GetInteger(
-                AnimatorStateHashes.UpperBodyAttack);
-
-            if (attackType == 0)
-                return false;
-
             AnimatorStateInfo stateInfo =
                 animator.GetCurrentAnimatorStateInfo(attackLayer);
 
-            if (IsAttackState(stateInfo))
-                visual.UpperBodyAttackStarted = true;
-
-            if (visual.UpperBodyAttackStarted &&
-                IsAttackState(stateInfo) &&
+            if (IsAttackState(stateInfo, visual.UpperBodyAttackType) &&
                 !animator.IsInTransition(attackLayer) &&
                 stateInfo.normalizedTime >= 1f)
             {
                 visual.UpperBodyAttackFinishing = true;
-
                 ResetUpperBodyAttack(visual);
-
-                return true;
             }
 
             return false;
         }
-        
+
         public bool IsUpperBodyAttackHitTime(CitizenVisualInstance visual)
         {
             if (visual == null || visual.Animator == null ||
@@ -226,25 +254,33 @@ namespace Visuals.Animation
                 animator.GetCurrentAnimatorStateInfo(attackLayer);
 
             if (!visual.UpperBodyAttackStarted ||
+                !IsAttackState(stateInfo, visual.UpperBodyAttackType) ||
                 stateInfo.normalizedTime < 0.5f)
                 return false;
 
             visual.UpperBodyAttackHitReported = true;
-            
+
             return true;
         }
-        
-        private static bool IsAttackState(AnimatorStateInfo stateInfo)
-        {
-            foreach (int stateHash in AttackStateHashes)
-            {
-                if (stateInfo.shortNameHash == stateHash)
-                    return true;
-            }
 
-            return false;
+        private static bool IsAttackState(
+            AnimatorStateInfo stateInfo,
+            int attackType)
+        {
+            return stateInfo.shortNameHash == GetAttackStateHash(attackType);
         }
-        
+
+        private static int GetAttackStateHash(int attackType)
+        {
+            return attackType switch
+            {
+                1 => AnimatorStateHashes.HumanHandAttack,
+                100 => AnimatorStateHashes.ZombieHandAttack,
+                101 => AnimatorStateHashes.ZombieNeckBite,
+                _ => 0
+            };
+        }
+
         private void SetRandomAttackVariant(
             Animator animator,
             int attackType)

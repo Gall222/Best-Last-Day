@@ -135,7 +135,12 @@ namespace Visuals.Managers
                     visual = _visualFactory.Create(entity, appearance.VariantId);
 
                     if (visual == null)
+                    {
+                        _entityVisualUpdater.UpdateWithoutVisual(
+                            _entityManager,
+                            entity);
                         return;
+                    }
                 }
 
                 _skinController.Initialize(visual);

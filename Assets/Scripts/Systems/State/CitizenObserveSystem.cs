@@ -7,6 +7,9 @@ namespace Systems.State
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(CitizenStateMachineSystem))]
+    [UpdateAfter(typeof(Systems.Knockdown.KnockdownEventProcessingSystem))]
+    [UpdateAfter(typeof(Systems.Knockdown.KnockdownStateSystem))]
+    [UpdateAfter(typeof(Systems.CitizenDeathStartSystem))]
     [UpdateBefore(typeof(Navigation.CitizenNavigationSystem))]
     public partial struct CitizenObserveSystem : ISystem
     {
@@ -17,15 +20,19 @@ namespace Systems.State
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
 
-            foreach (var (citizenState, transform, movement, decision)
+            foreach (var (citizenState, knockdownTarget, transform, movement, decision)
                      in SystemAPI.Query<
                          RefRO<CitizenStateComponent>,
+                         RefRO<KnockdownTarget>,
                          RefRW<LocalTransform>,
                          RefRO<CitizenMovement>,
                          RefRO<AgentDecision>>()
                          .WithAll<Citizen>())
             {
                 if (citizenState.ValueRO.Value == CitizenState.Dead)
+                    continue;
+
+                if (knockdownTarget.ValueRO.State != BodyState.Standing)
                     continue;
 
                 bool shouldObserve =

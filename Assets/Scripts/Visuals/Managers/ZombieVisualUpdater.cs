@@ -4,7 +4,6 @@ using Unity.Mathematics;
 using Unity.Transforms;
 using UnityEngine;
 using Visuals.Animation;
-using Visuals.Animation.Constants;
 using Visuals.Instances;
 
 namespace Visuals.Managers
@@ -54,16 +53,10 @@ namespace Visuals.Managers
             {
                 if (attack.State != ZombieAttackState.None ||
                     visual.UpperBodyAttackStarted ||
-                    visual.UpperBodyAttackFinishing)
+                    visual.UpperBodyAttackFinishing ||
+                    visual.UpperBodyAttackRequested)
                 {
-                    visual.Animator.SetInteger(
-                        AnimatorStateHashes.UpperBodyAttack,
-                        0
-                    );
-                    
-                    visual.UpperBodyAttackStarted = false;
-                    visual.UpperBodyAttackFinishing = false;
-                    visual.UpperBodyAttackHitReported = false;
+                    _animationController.CancelZombieAttack(visual);
 
                     attack.State = ZombieAttackState.None;
                     attack.AttackType = 0;
@@ -81,15 +74,30 @@ namespace Visuals.Managers
             
             if (attack.State == ZombieAttackState.Starting)
             {
-                _animationController.PlayZombieAttack(
+                var startStatus = _animationController.UpdateZombieAttackStart(
                     visual,
                     attack.AttackType);
+
+                if (startStatus == CitizenAnimatorDriver.AttackStartStatus.Waiting)
+                    return;
+
+                if (startStatus == CitizenAnimatorDriver.AttackStartStatus.Unavailable)
+                {
+                    CancelUnavailableAttack(entityManager, entity, attack, visual);
+                    return;
+                }
 
                 attack.State = ZombieAttackState.Attacking;
                 entityManager.SetComponentData(entity, attack);
             }
             else if (attack.State == ZombieAttackState.Attacking)
             {
+                if (visual == null || visual.Animator == null)
+                {
+                    CancelUnavailableAttack(entityManager, entity, attack, visual);
+                    return;
+                }
+
                 if (attack.HitApplied == 0 &&
                     _animationController.IsZombieAttackHitTime(visual))
                 {
@@ -140,14 +148,43 @@ namespace Visuals.Managers
                     attack.HitTarget = Entity.Null;
                     attack.HitDistanceSq = 0f;
                 }
-                visual.UpperBodyAttackStarted = false;
-                visual.UpperBodyAttackFinishing = false;
-                visual.UpperBodyAttackHitReported = false;
                 attack.HitApplied = 0;
                 attack.CooldownRemaining = attack.AttackCooldown;
 
                 entityManager.SetComponentData(entity, attack);
             }
+        }
+
+        public void HandleMissingVisual(
+            EntityManager entityManager,
+            Entity entity)
+        {
+            if (!entityManager.HasComponent<ZombieAttack>(entity))
+                return;
+
+            ZombieAttack attack = entityManager.GetComponentData<ZombieAttack>(entity);
+            if (attack.State == ZombieAttackState.None)
+                return;
+
+            CancelUnavailableAttack(entityManager, entity, attack, null);
+        }
+
+        private void CancelUnavailableAttack(
+            EntityManager entityManager,
+            Entity entity,
+            ZombieAttack attack,
+            CitizenVisualInstance visual)
+        {
+            _animationController.CancelZombieAttack(visual);
+            attack.State = ZombieAttackState.None;
+            attack.AttackType = 0;
+            attack.CooldownRemaining = attack.AttackCooldown;
+            if (attack.HitPending == 0)
+            {
+                attack.HitTarget = Entity.Null;
+                attack.HitDistanceSq = 0f;
+            }
+            entityManager.SetComponentData(entity, attack);
         }
 
         private bool IsMoving(

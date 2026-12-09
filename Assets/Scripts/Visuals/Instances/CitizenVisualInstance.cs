@@ -17,6 +17,8 @@ namespace Visuals.Instances
         
         public bool UpperBodyAttackFinishing;
         public bool UpperBodyAttackStarted;
+        public bool UpperBodyAttackRequested;
+        public int UpperBodyAttackType;
         public int LastAnimationState = -1;
         public int LastBodyAnimationState = -1;
         public float LastDeathAmount = -1f;
