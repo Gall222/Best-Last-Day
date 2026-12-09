@@ -6,7 +6,7 @@ using Unity.Transforms;
 namespace Systems.State
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
-    [UpdateAfter(typeof(AgentDecisionSystem))]
+    [UpdateAfter(typeof(CitizenStateMachineSystem))]
     [UpdateBefore(typeof(Navigation.CitizenNavigationSystem))]
     public partial struct CitizenObserveSystem : ISystem
     {
@@ -17,13 +17,12 @@ namespace Systems.State
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
 
-            foreach (var (citizenState, transform, movement, decision, perception)
+            foreach (var (citizenState, transform, movement, decision)
                      in SystemAPI.Query<
-                         RefRW<CitizenStateComponent>,
+                         RefRO<CitizenStateComponent>,
                          RefRW<LocalTransform>,
                          RefRO<CitizenMovement>,
-                         RefRO<AgentDecision>,
-                         RefRO<AgentPerception>>()
+                         RefRO<AgentDecision>>()
                          .WithAll<Citizen>())
             {
                 if (citizenState.ValueRO.Value == CitizenState.Dead)
@@ -31,22 +30,14 @@ namespace Systems.State
 
                 bool shouldObserve =
                     decision.ValueRO.Action == AgentAction.Observe &&
-                    perception.ValueRO.HasThreat != 0 &&
-                    transformLookup.HasComponent(perception.ValueRO.Threat);
+                    decision.ValueRO.Target != Entity.Null &&
+                    transformLookup.HasComponent(decision.ValueRO.Target);
 
                 if (!shouldObserve)
-                {
-                    if (citizenState.ValueRO.Value == CitizenState.Observing &&
-                        decision.ValueRO.Action == AgentAction.None)
-                    {
-                        citizenState.ValueRW.Value = CitizenState.Walking;
-                    }
-
                     continue;
-                }
 
                 float3 direction =
-                    transformLookup[perception.ValueRO.Threat].Position -
+                    transformLookup[decision.ValueRO.Target].Position -
                     transform.ValueRO.Position;
 
                 direction.y = 0f;
@@ -66,7 +57,6 @@ namespace Systems.State
                     )
                 );
 
-                citizenState.ValueRW.Value = CitizenState.Observing;
             }
         }
     }

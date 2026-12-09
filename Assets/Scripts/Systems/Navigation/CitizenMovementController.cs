@@ -37,9 +37,14 @@ namespace Systems.Navigation
                 horizontalDirection
             );
 
-            horizontalDirection += avoidance * AvoidanceStrength;
+            // Оставляем от уклонения только боковую составляющую.
+            // Оно больше не сможет толкать жителя назад или гасить движение вперёд.
+            float3 lateralAvoidance =
+                avoidance -
+                horizontalDirection * math.dot(avoidance, horizontalDirection);
 
             horizontalDirection = math.normalizesafe(
+                horizontalDirection + lateralAvoidance * AvoidanceStrength,
                 horizontalDirection
             );
 

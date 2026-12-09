@@ -12,9 +12,9 @@ namespace Visuals.Animation
         
         private static readonly int[] AttackStateHashes =
         {
-            Animator.StringToHash("HumanHandAttack"),
-            Animator.StringToHash("ZombieHandAttack"),
-            Animator.StringToHash("ZombieNeckBite")
+            AnimatorStateHashes.HumanHandAttack,
+            AnimatorStateHashes.ZombieHandAttack,
+            AnimatorStateHashes.ZombieNeckBite
         };
         
         public CitizenAnimatorDriver(AnimationVariantSettings variantSettings)

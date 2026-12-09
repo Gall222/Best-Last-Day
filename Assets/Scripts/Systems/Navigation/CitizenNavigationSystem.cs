@@ -7,6 +7,9 @@ using Unity.Transforms;
 
 namespace Systems.Navigation
 {
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(Systems.State.CitizenPanicSystem))]
+    [UpdateAfter(typeof(Systems.State.CitizenObserveSystem))]
     public partial struct CitizenNavigationSystem : ISystem
     {
         private const float ArrivalDistance = 0.15f;
@@ -109,11 +112,14 @@ namespace Systems.Navigation
                             out Entity nextPoint,
                             out float3 nextTargetPosition))
                     {
+                        navigation.ValueRW.RouteEnded = 1;
                         continue;
                     }
 
                     navigation.ValueRW.TargetPosition = nextTargetPosition;
                     navigation.ValueRW.CurrentPoint = nextPoint;
+                    navigation.ValueRW.RouteEnded = 0;
+                    navigation.ValueRW.PanicTargetSet = 0;
 
                     continue;
                 }

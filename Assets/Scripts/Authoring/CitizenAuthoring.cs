@@ -141,7 +141,9 @@ namespace Authoring
 
                         Random = Random.CreateFromIndex(
                             (uint)(entity.Index + 1)
-                        )
+                        ),
+                        RouteEnded = 0,
+                        PanicTargetSet = 0
                     });
                 }
             }

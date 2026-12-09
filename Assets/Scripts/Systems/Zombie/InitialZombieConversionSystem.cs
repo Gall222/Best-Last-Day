@@ -49,16 +49,6 @@ namespace Systems.Zombie
                     Value = CitizenState.Zombie
                 });
 
-                ecb.SetComponent(entity, new AgentDecision
-                {
-                    Action = AgentAction.None,
-                    Target = Entity.Null,
-                    Cooldown = 0f,
-                    PanicScore = 0f,
-                    AttackScore = 0f,
-                    ObserveScore = 0f
-                });
-
                 ecb.RemoveComponent<Citizen>(entity);
                 ecb.RemoveComponent<CitizenHealth>(entity);
                 ecb.RemoveComponent<CitizenMovement>(entity);

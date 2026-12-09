@@ -24,7 +24,9 @@ namespace Systems.Spawning
                     MaxLateralOffset
                 ),
 
-                Random = Random.CreateFromIndex((uint)(index + 1000))
+                Random = Random.CreateFromIndex((uint)(index + 1000)),
+                RouteEnded = 0,
+                PanicTargetSet = 0
             };
         }
     }

@@ -1,153 +1,127 @@
-﻿using Components;
-using Unity.Collections;
+using Components;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
+using UnityEngine;
 
 namespace Systems.State
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
-    [UpdateAfter(typeof(AgentDecisionSystem))]
+    [UpdateAfter(typeof(CitizenStateMachineSystem))]
+    [UpdateBefore(typeof(CitizenObserveSystem))]
     [UpdateBefore(typeof(Navigation.CitizenNavigationSystem))]
     public partial struct CitizenPanicSystem : ISystem
     {
-        private const float PanicDistance = 8f;
-        private const float TargetReachedDistance = 0.5f;
-
-        private EntityQuery _walkPointQuery;
+        private EntityQuery _panicConfigQuery;
+        private bool _configurationErrorLogged;
 
         public void OnCreate(ref SystemState state)
         {
-            _walkPointQuery = state.GetEntityQuery(
-                ComponentType.ReadOnly<WalkPoint>()
+            _panicConfigQuery = state.GetEntityQuery(
+                ComponentType.ReadOnly<CitizenPanicConfig>()
             );
         }
 
         public void OnUpdate(ref SystemState state)
         {
+            if (!SystemAPI.TryGetSingleton<CitizenPanicConfig>(
+                    out var config))
+            {
+                if (!_configurationErrorLogged)
+                {
+                    UnityEngine.Debug.LogError(
+                        "CitizenPanicSystem requires exactly one " +
+                        $"CitizenPanicConfig; found {_panicConfigQuery.CalculateEntityCount()}. " +
+                        "Panic transitions are paused until configuration is fixed."
+                    );
+                    _configurationErrorLogged = true;
+                }
+
+                return;
+            }
+
+            _configurationErrorLogged = false;
+
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
+            var zombieLookup =
+                SystemAPI.GetComponentLookup<ZombieTag>(true);
+            var attackLookup =
+                SystemAPI.GetComponentLookup<ZombieAttack>(true);
 
-            NativeArray<Entity> walkPointEntities = default;
-            NativeArray<WalkPoint> walkPoints = default;
-            bool walkPointsLoaded = false;
-
-            foreach (var (citizenState, navigation, transform, decision, perception)
-                     in SystemAPI.Query<
-                         RefRW<CitizenStateComponent>,
-                         RefRW<CitizenNavigation>,
-                         RefRO<LocalTransform>,
-                         RefRO<AgentDecision>,
-                         RefRO<AgentPerception>>()
+            foreach (var (citizenState, navigation, transform, perception) in
+                     SystemAPI.Query<
+                             RefRO<CitizenStateComponent>,
+                             RefRW<CitizenNavigation>,
+                             RefRO<LocalTransform>,
+                             RefRO<AgentPerception>>()
                          .WithAll<Citizen>())
             {
-                if (citizenState.ValueRO.Value == CitizenState.Dead)
+                if (citizenState.ValueRO.Value != CitizenState.Panic)
                     continue;
-                
+
                 float3 position = transform.ValueRO.Position;
+                Entity threatEntity = Entity.Null;
+                bool hasThreat = perception.ValueRO.HasThreat != 0 &&
+                                 perception.ValueRO.Threat != Entity.Null &&
+                                 zombieLookup.HasComponent(perception.ValueRO.Threat) &&
+                                 transformLookup.HasComponent(perception.ValueRO.Threat);
 
-                bool hasThreat =
-                    perception.ValueRO.HasThreat != 0 &&
-                    transformLookup.HasComponent(perception.ValueRO.Threat);
-
-                // Начало или продолжение паники.
-                if (hasThreat &&
-                    (decision.ValueRO.Action == AgentAction.Panic ||
-                     citizenState.ValueRO.Value == CitizenState.Panic))
+                if (hasThreat)
                 {
-                    bool shouldChooseNewTarget =
-                        citizenState.ValueRO.Value != CitizenState.Panic;
-
-                    if (!shouldChooseNewTarget)
+                    threatEntity = perception.ValueRO.Threat;
+                }
+                else if (perception.ValueRO.WitnessedAttack != 0 &&
+                         perception.ValueRO.AttackingZombie != Entity.Null &&
+                         zombieLookup.HasComponent(perception.ValueRO.AttackingZombie) &&
+                         transformLookup.HasComponent(perception.ValueRO.AttackingZombie) &&
+                         attackLookup.HasComponent(perception.ValueRO.AttackingZombie))
+                {
+                    ZombieAttack attack = attackLookup[perception.ValueRO.AttackingZombie];
+                    if (attack.State == ZombieAttackState.Starting ||
+                        attack.State == ZombieAttackState.Attacking)
                     {
-                        float distanceToTarget = math.distance(
-                            position,
-                            navigation.ValueRO.TargetPosition
-                        );
-
-                        shouldChooseNewTarget =
-                            distanceToTarget < TargetReachedDistance;
+                        threatEntity = perception.ValueRO.AttackingZombie;
+                        hasThreat = true;
                     }
+                }
 
-                    if (shouldChooseNewTarget)
-                    {
-                        float3 threatPosition =
-                            transformLookup[perception.ValueRO.Threat].Position;
+                bool reachedTarget = navigation.ValueRO.PanicTargetSet != 0 &&
+                    math.distance(position, navigation.ValueRO.TargetPosition) <
+                    config.TargetReachedDistance;
 
-                        float3 fleeDirection = position - threatPosition;
-                        fleeDirection.y = 0f;
-
-                        fleeDirection = math.normalizesafe(
-                            fleeDirection,
-                            new float3(1f, 0f, 0f)
-                        );
-
-                        navigation.ValueRW.TargetPosition =
-                            position + fleeDirection * PanicDistance;
-
-                        citizenState.ValueRW.Value = CitizenState.Panic;
-                    }
-
+                bool shouldChooseTarget = navigation.ValueRO.PanicTargetSet == 0 ||
+                                          (reachedTarget && hasThreat);
+                if (!shouldChooseTarget)
                     continue;
-                }
 
-                // Угроза исчезла: возвращаемся к обычной навигации.
-                if (citizenState.ValueRO.Value == CitizenState.Panic &&
-                    !hasThreat)
+                float3 fleeDirection;
+                if (hasThreat)
                 {
-                    if (!walkPointsLoaded)
-                    {
-                        walkPointEntities = _walkPointQuery.ToEntityArray(
-                            state.WorldUpdateAllocator
-                        );
-
-                        walkPoints = _walkPointQuery.ToComponentDataArray<WalkPoint>(
-                            state.WorldUpdateAllocator
-                        );
-
-                        walkPointsLoaded = true;
-                    }
-
-                    Entity nearestPoint = Entity.Null;
-                    float nearestDistanceSq = float.MaxValue;
-
-                    for (int i = 0; i < walkPoints.Length; i++)
-                    {
-                        float distanceSq = math.distancesq(
-                            position,
-                            walkPoints[i].Position
-                        );
-
-                        if (distanceSq < nearestDistanceSq)
-                        {
-                            nearestDistanceSq = distanceSq;
-                            nearestPoint = walkPointEntities[i];
-                        }
-                    }
-
-                    if (nearestPoint != Entity.Null)
-                    {
-                        navigation.ValueRW.CurrentPoint = nearestPoint;
-
-                        // Используем именно позицию найденной точки.
-                        for (int i = 0; i < walkPointEntities.Length; i++)
-                        {
-                            if (walkPointEntities[i] == nearestPoint)
-                            {
-                                navigation.ValueRW.TargetPosition =
-                                    walkPoints[i].Position;
-                                break;
-                            }
-                        }
-
-                        citizenState.ValueRW.Value = CitizenState.Walking;
-                    }
-                    else
-                    {
-                        citizenState.ValueRW.Value = CitizenState.Idle;
-                        navigation.ValueRW.CurrentPoint = Entity.Null;
-                    }
+                    float3 threatPosition =
+                        transformLookup[threatEntity].Position;
+                    fleeDirection = position - threatPosition;
+                    fleeDirection.y = 0f;
+                    fleeDirection = math.normalizesafe(
+                        fleeDirection,
+                        new float3(1f, 0f, 0f)
+                    );
                 }
+                else
+                {
+                    // If the threat vanished before the first escape target
+                    // was assigned, continue along the former route direction.
+                    fleeDirection = navigation.ValueRO.TargetPosition - position;
+                    fleeDirection.y = 0f;
+                    fleeDirection = math.normalizesafe(
+                        fleeDirection,
+                        new float3(1f, 0f, 0f)
+                    );
+                }
+
+                navigation.ValueRW.TargetPosition =
+                    position + fleeDirection * config.PanicDistance;
+                navigation.ValueRW.PanicTargetSet = 1;
             }
         }
     }

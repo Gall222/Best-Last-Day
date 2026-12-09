@@ -83,11 +83,7 @@ namespace Systems.Zombie
                 // Ждём, пока зомби повернётся достаточно близко к цели.
                 if (dot < 0.95f)
                     continue;
-                UnityEngine.Debug.Log(
-                    $"NEW ATTACK: Entity={entity.Index}, " +
-                    $"Cooldown={attackData.CooldownRemaining:F3}, " +
-                    $"State={attackData.State}"
-                );
+                
                 // Запускаем анимацию обычной атаки верхней частью тела.
                 attackData.State = ZombieAttackState.Starting;
                 attackData.AttackType = 100;

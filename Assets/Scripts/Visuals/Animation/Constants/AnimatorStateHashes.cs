@@ -47,5 +47,14 @@ namespace Visuals.Animation.Constants
         
         public static readonly int AttackVariant =
             Animator.StringToHash("AttackVariant");
+        
+        public static readonly int ZombieNeckBite =
+            Animator.StringToHash("ZombieNeckBite");
+        
+        public static readonly int ZombieHandAttack =
+            Animator.StringToHash("ZombieHandAttack");
+        
+        public static readonly int HumanHandAttack =
+            Animator.StringToHash("HumanHandAttack");
     }
 }

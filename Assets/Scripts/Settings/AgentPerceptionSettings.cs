@@ -38,6 +38,23 @@ namespace Settings
         [Min(0f)]
         public float panicProximityWeight = 0.15f;
 
+        [Header("Witness Reaction")]
+        [Min(0f)]
+        public float witnessedAttackPanicWeight = 0.35f;
+
+        [Header("Victim Reaction")]
+        [Min(0f)]
+        public float victimPanicWeight = 0.35f;
+
+        [Min(0f)]
+        public float victimAttackWeight = 0.30f;
+
+        [Header("Multiple Zombies")]
+        [Min(0f)]
+        public float panicPerAdditionalZombieWeight = 0.10f;
+
+        [Min(0f)]
+        public float attackPerAdditionalZombiePenalty = 0.15f;
 
         [Header("Attack Decision")]
         [Min(0f)]
@@ -62,5 +79,9 @@ namespace Settings
 
         [Min(0f)]
         public float observeCourageWeight = 0.25f;
+        
+        [Min(0f)]
+        public float witnessAttackRadius = 20f;
+        
     }
 }

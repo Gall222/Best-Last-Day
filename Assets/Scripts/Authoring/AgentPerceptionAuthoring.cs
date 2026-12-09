@@ -38,6 +38,17 @@ namespace Authoring
                     PanicLowCourageWeight = authoring.settings.panicLowCourageWeight,
                     PanicLowResistanceWeight = authoring.settings.panicLowResistanceWeight,
                     PanicProximityWeight = authoring.settings.panicProximityWeight,
+                    WitnessedAttackPanicWeight =
+                        authoring.settings.witnessedAttackPanicWeight,
+                    // Victim Reaction
+                    VictimPanicWeight = authoring.settings.victimPanicWeight,
+                    VictimAttackWeight = authoring.settings.victimAttackWeight,
+
+                    // Multiple Zombies
+                    PanicPerAdditionalZombieWeight =
+                        authoring.settings.panicPerAdditionalZombieWeight,
+                    AttackPerAdditionalZombiePenalty =
+                        authoring.settings.attackPerAdditionalZombiePenalty,
                     // Attack
                     AttackAggressionWeight = authoring.settings.attackAggressionWeight,
                     AttackCourageWeight = authoring.settings.attackCourageWeight,
@@ -46,7 +57,8 @@ namespace Authoring
                     // Observe
                     ObserveCuriosityWeight = authoring.settings.observeCuriosityWeight,
                     ObservePanicResistanceWeight = authoring.settings.observePanicResistanceWeight,
-                    ObserveCourageWeight = authoring.settings.observeCourageWeight
+                    ObserveCourageWeight = authoring.settings.observeCourageWeight,
+                    WitnessAttackRadius = authoring.settings.witnessAttackRadius,
                 });
             }
         }

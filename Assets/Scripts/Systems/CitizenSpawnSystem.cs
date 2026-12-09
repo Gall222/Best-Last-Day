@@ -53,7 +53,8 @@ namespace Systems
                 ComponentType.ReadWrite<AgentPerception>(),
                 ComponentType.ReadWrite<AgentDecision>(),
                 ComponentType.ReadWrite<KnockdownSource>(),
-                ComponentType.ReadWrite<KnockdownTarget>()
+                ComponentType.ReadWrite<KnockdownTarget>(),
+                ComponentType.ReadWrite<CitizenRecovery>()
             );
 
             _random = Random.CreateFromIndex(12345);

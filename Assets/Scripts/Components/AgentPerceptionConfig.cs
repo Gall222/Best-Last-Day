@@ -15,6 +15,17 @@ namespace Components
         public float PanicLowCourageWeight;
         public float PanicLowResistanceWeight;
         public float PanicProximityWeight;
+        
+        // Witness Reaction
+        public float WitnessedAttackPanicWeight;
+
+        // Victim Reaction
+        public float VictimPanicWeight;
+        public float VictimAttackWeight;
+
+        // Multiple Zombies
+        public float PanicPerAdditionalZombieWeight;
+        public float AttackPerAdditionalZombiePenalty;
 
         // Attack
         public float AttackAggressionWeight;
@@ -26,5 +37,6 @@ namespace Components
         public float ObserveCuriosityWeight;
         public float ObservePanicResistanceWeight;
         public float ObserveCourageWeight;
+        public float WitnessAttackRadius;
     }
 }

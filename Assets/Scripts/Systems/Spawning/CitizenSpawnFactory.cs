@@ -96,7 +96,10 @@ namespace Systems.Spawning
 
             entityManager.SetComponentData(
                 citizen,
-                CitizenSpawnComponentsFactory.CreateDecision()
+                new CitizenRecovery
+                {
+                    RemainingTime = 0f
+                }
             );
 
             return citizen;

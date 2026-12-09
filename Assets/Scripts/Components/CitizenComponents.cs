@@ -14,7 +14,8 @@ namespace Components
         Panic,
         SeekingPolice,
         Dead,
-        Zombie
+        Zombie,
+        Recovering
     }
     
     public enum AgentAction
@@ -72,6 +73,8 @@ namespace Components
         public float3 TargetPosition;
         public float LateralOffset;
         public Random Random;
+        public byte RouteEnded;
+        public byte PanicTargetSet;
     }
     
     public struct CitizenIdentity : IComponentData
@@ -122,6 +125,12 @@ namespace Components
 
         // Есть ли возможность отступить.
         public byte HasEscapeRoute;
+        
+        // Зомби, который сейчас совершает нападение.
+        public Entity AttackingZombie;
+
+        // Является ли этот житель непосредственной жертвой.
+        public byte IsAttackVictim;
     }
     
     public struct AgentEquipment : IComponentData

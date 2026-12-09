@@ -4,6 +4,7 @@ using Unity.Mathematics;
 using Unity.Transforms;
 using UnityEngine;
 using Visuals.Animation;
+using Visuals.Animation.Constants;
 using Visuals.Instances;
 
 namespace Visuals.Managers
@@ -56,10 +57,10 @@ namespace Visuals.Managers
                     visual.UpperBodyAttackFinishing)
                 {
                     visual.Animator.SetInteger(
-                        Animator.StringToHash("UpperBodyAttack"),
+                        AnimatorStateHashes.UpperBodyAttack,
                         0
                     );
-
+                    
                     visual.UpperBodyAttackStarted = false;
                     visual.UpperBodyAttackFinishing = false;
                     visual.UpperBodyAttackHitReported = false;

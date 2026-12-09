@@ -7,6 +7,7 @@ using Unity.Transforms;
 namespace Systems
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(Systems.Zombie.ZombieAttackSystem))]
     public partial struct AgentPerceptionSystem : ISystem
     {
         private EntityQuery _zombieQuery;
@@ -26,10 +27,13 @@ namespace Systems
             
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
-
             var zombieLookup =
                 SystemAPI.GetComponentLookup<ZombieTag>(true);
-
+            var attackLookup =
+                SystemAPI.GetComponentLookup<ZombieAttack>(true);
+            var targetLookup =
+                SystemAPI.GetComponentLookup<ZombieTarget>(true);
+            
             if (!SystemAPI.TryGetSingleton<AgentPerceptionConfig>(
                     out var config))
             {
@@ -40,16 +44,26 @@ namespace Systems
                 config.DetectionRadius * config.DetectionRadius;
             float forgetThreatRadiusSq =
                 config.ForgetThreatRadius * config.ForgetThreatRadius;
+            float witnessAttackRadius = math.max(
+                config.WitnessAttackRadius,
+                config.DetectionRadius
+            );
+            float witnessAttackRadiusSq =
+                witnessAttackRadius * witnessAttackRadius;
 
-            foreach (var (perception, transform) in
+            foreach (var (perception, transform, citizenEntity) in
                      SystemAPI.Query<
                              RefRW<AgentPerception>,
                              RefRO<LocalTransform>>()
                          .WithAll<Citizen>()
-                         .WithNone<ZombieTag>())
+                         .WithNone<ZombieTag>()
+                         .WithEntityAccess())
             {
                 float3 citizenPosition = transform.ValueRO.Position;
-
+                int nearbyZombieCount = 0;
+                byte witnessedAttack = 0;
+                byte isAttackVictim = 0;
+                Entity attackingZombie = Entity.Null;
                 Entity nearestThreat = Entity.Null;
                 float nearestDistanceSq = detectionRadiusSq;
 
@@ -73,22 +87,73 @@ namespace Systems
                     }
                 }
 
-                // Если прежняя угроза потеряна, ищем новую.
-                if (nearestThreat == Entity.Null)
+                // Всегда проверяем всех зомби:
+                // угрозу, количество зомби и активные нападения.
+                for (int i = 0; i < zombies.Length; i++)
                 {
-                    for (int i = 0; i < zombies.Length; i++)
+                    Entity zombie = zombies[i];
+                    float3 zombiePosition = transformLookup[zombie].Position;
+
+                    float distanceSq = math.distancesq(
+                        citizenPosition,
+                        zombiePosition
+                    );
+
+                    // Считаем зомби в радиусе обнаружения.
+                    if (distanceSq <= detectionRadiusSq)
+                        nearbyZombieCount++;
+
+                    // Ищем ближайшую угрозу, если прежняя не сохранилась.
+                    if (nearestThreat == Entity.Null &&
+                        distanceSq < nearestDistanceSq)
                     {
-                        Entity zombie = zombies[i];
+                        nearestDistanceSq = distanceSq;
+                        nearestThreat = zombie;
+                    }
 
-                        float distanceSq = math.distancesq(
-                            citizenPosition,
-                            transformLookup[zombie].Position
-                        );
+                    // Проверяем активное нападение.
+                    if (attackLookup.HasComponent(zombie) &&
+                        targetLookup.HasComponent(zombie))
+                    {
+                        ZombieAttack attack = attackLookup[zombie];
+                        Entity victim = targetLookup[zombie].Target;
 
-                        if (distanceSq < nearestDistanceSq)
+                        bool isAttacking =
+                            attack.State == ZombieAttackState.Starting ||
+                            attack.State == ZombieAttackState.Attacking;
+
+                        if (isAttacking &&
+                            victim != Entity.Null &&
+                            transformLookup.HasComponent(victim))
                         {
-                            nearestDistanceSq = distanceSq;
-                            nearestThreat = zombie;
+                            // Если нападают непосредственно на этого жителя.
+                            if (victim == citizenEntity)
+                            {
+                                isAttackVictim = 1;
+                                witnessedAttack = 1;
+                            }
+                            
+                            float distanceToVictimSq = math.distancesq(
+                                citizenPosition,
+                                transformLookup[victim].Position
+                            );
+
+                            if (nearestThreat == zombie ||
+                                distanceToVictimSq <= witnessAttackRadiusSq)
+                            {
+                                witnessedAttack = 1;
+                            }
+                            if (victim == citizenEntity ||
+                                nearestThreat == zombie ||
+                                distanceToVictimSq <= witnessAttackRadiusSq)
+                            {
+                                witnessedAttack = 1;
+
+                                if (attackingZombie == Entity.Null)
+                                {
+                                    attackingZombie = zombie;
+                                }
+                            }
                         }
                     }
                 }
@@ -106,6 +171,10 @@ namespace Systems
                     perception.ValueRW.HasThreat = 0;
                     perception.ValueRW.ThreatDistance = float.MaxValue;
                 }
+                perception.ValueRW.NearbyZombieCount = nearbyZombieCount;
+                perception.ValueRW.WitnessedAttack = witnessedAttack;
+                perception.ValueRW.IsAttackVictim = isAttackVictim;
+                perception.ValueRW.AttackingZombie = attackingZombie;
             }
         }
     }

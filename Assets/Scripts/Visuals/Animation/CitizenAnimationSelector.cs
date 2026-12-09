@@ -17,7 +17,9 @@ namespace Visuals.Animation
                 // Смерть пока не привязываем к AnimState:
                 // для неё позже предусмотрим отдельную анимационную логику.
                 CitizenState.Dead => CitizenAnimationState.Idle,
-
+                
+                CitizenState.Recovering => CitizenAnimationState.Idle,
+                
                 _ => CitizenAnimationState.Idle
             };
         }

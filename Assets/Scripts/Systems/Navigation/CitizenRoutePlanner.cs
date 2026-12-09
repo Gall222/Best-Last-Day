@@ -26,16 +26,30 @@ namespace Systems.Navigation
 
             var neighbours = neighbourLookup[currentPoint];
 
-            if (neighbours.Length == 0)
+            int validNeighbourCount = 0;
+            for (int i = 0; i < neighbours.Length; i++)
+            {
+                if (pointLookup.HasComponent(neighbours[i].Entity))
+                    validNeighbourCount++;
+            }
+
+            if (validNeighbourCount == 0)
                 return false;
 
-            // Выбираем случайную соседнюю точку.
-            int index = random.NextInt(0, neighbours.Length);
+            // Выбираем случайный индекс только среди валидных соседей.
+            int selectedValidIndex = random.NextInt(0, validNeighbourCount);
+            for (int i = 0; i < neighbours.Length; i++)
+            {
+                Entity candidate = neighbours[i].Entity;
+                if (!pointLookup.HasComponent(candidate))
+                    continue;
 
-            nextPoint = neighbours[index].Entity;
-
-            if (!pointLookup.HasComponent(nextPoint))
-                return false;
+                if (selectedValidIndex-- == 0)
+                {
+                    nextPoint = candidate;
+                    break;
+                }
+            }
 
             float3 currentPosition = pointLookup[currentPoint].Position;
             float3 nextPosition = pointLookup[nextPoint].Position;
