@@ -203,7 +203,7 @@ namespace Visuals.Animation
 
                 ResetUpperBodyAttack(visual);
 
-                return false;
+                return true;
             }
 
             return false;

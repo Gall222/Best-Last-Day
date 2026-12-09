@@ -7,6 +7,7 @@ using Unity.Transforms;
 namespace Systems.Zombie
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(ZombieAttackSystem))]
     public partial struct ZombieMovementSystem : ISystem
     {
         [BurstCompile]
@@ -16,6 +17,9 @@ namespace Systems.Zombie
 
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
+            bool hasVirusConfig = SystemAPI.TryGetSingleton<ZombieVirusConfig>(
+                out var virusConfig
+            );
 
             foreach (var (transform, movement, target, attack, knockdown)
                      in SystemAPI.Query<
@@ -30,8 +34,9 @@ namespace Systems.Zombie
                 if (knockdown.ValueRO.State != BodyState.Standing)
                     continue;
                 
-                // Не меняем положение и направление во время атаки.
-                if (attack.ValueRO.State != ZombieAttackState.None)
+                // Даём визуальному слою начать атаку, но преследуем цель,
+                // пока атакующая анимация уже проигрывается.
+                if (attack.ValueRO.State == ZombieAttackState.Starting)
                     continue;
 
                 Entity targetEntity = target.ValueRO.Target;
@@ -49,11 +54,20 @@ namespace Systems.Zombie
                 float3 targetPosition =
                     transformLookup[targetEntity].Position;
 
+                float stopDistance = attack.ValueRO.AttackRange;
+
+                if (attack.ValueRO.CooldownRemaining <= 0f &&
+                    hasVirusConfig)
+                {
+                    stopDistance *=
+                        virusConfig.AttackStopDistanceMultiplier;
+                }
+
                 ZombieMovementController.Move(
                     ref transform.ValueRW,
                     movement.ValueRO,
                     targetPosition,
-                    attack.ValueRO.AttackRange * 0.85f,
+                    stopDistance,
                     deltaTime
                 );
             }

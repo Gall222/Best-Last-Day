@@ -30,7 +30,8 @@ namespace Systems.Zombie
                 Damage = config.ZombieDamage,
                 AttackRange = config.ZombieAttackRange,
                 AttackCooldown = config.ZombieAttackCooldown,
-                CooldownRemaining = 0f
+                CooldownRemaining = 0f,
+                HitTarget = Entity.Null
             });
 
             entityManager.AddComponentData(entity, new ZombieHealth
@@ -63,7 +64,8 @@ namespace Systems.Zombie
                 Damage = config.ZombieDamage,
                 AttackRange = config.ZombieAttackRange,
                 AttackCooldown = config.ZombieAttackCooldown,
-                CooldownRemaining = 0f
+                CooldownRemaining = 0f,
+                HitTarget = Entity.Null
             });
 
             ecb.AddComponent(entity, new ZombieHealth

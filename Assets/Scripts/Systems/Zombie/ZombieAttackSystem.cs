@@ -7,6 +7,7 @@ using Unity.Transforms;
 namespace Systems.Zombie
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(ZombieTargetSystem))]
     public partial struct ZombieAttackSystem : ISystem
     {
         [BurstCompile]
@@ -41,6 +42,10 @@ namespace Systems.Zombie
 
                 // Не начинаем новую атаку, пока текущая не завершена.
                 if (attackData.State != ZombieAttackState.None)
+                    continue;
+
+                // Сначала завершаем hit-событие предыдущей атаки.
+                if (attackData.HitPending != 0)
                     continue;
 
                 if (attackData.CooldownRemaining > 0f)
@@ -85,6 +90,9 @@ namespace Systems.Zombie
                     continue;
                 
                 // Запускаем анимацию обычной атаки верхней частью тела.
+                attackData.HitApplied = 0;
+                attackData.HitTarget = Entity.Null;
+                attackData.HitDistanceSq = 0f;
                 attackData.State = ZombieAttackState.Starting;
                 attackData.AttackType = 100;
             }

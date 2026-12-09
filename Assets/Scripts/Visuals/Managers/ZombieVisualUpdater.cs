@@ -69,6 +69,8 @@ namespace Visuals.Managers
                     attack.AttackType = 0;
                     attack.HitPending = 0;
                     attack.HitApplied = 0;
+                    attack.HitTarget = Entity.Null;
+                    attack.HitDistanceSq = 0f;
                     attack.CooldownRemaining = attack.AttackCooldown;
 
                     entityManager.SetComponentData(entity, attack);
@@ -92,6 +94,35 @@ namespace Visuals.Managers
                     _animationController.IsZombieAttackHitTime(visual))
                 {
                     attack.HitPending = 1;
+                    attack.HitTarget = Entity.Null;
+                    attack.HitDistanceSq = float.MaxValue;
+
+                    if (entityManager.HasComponent<ZombieTarget>(entity))
+                    {
+                        Entity targetEntity = entityManager
+                            .GetComponentData<ZombieTarget>(entity)
+                            .Target;
+
+                        if (targetEntity != Entity.Null &&
+                            entityManager.Exists(targetEntity) &&
+                            entityManager.HasComponent<LocalTransform>(
+                                targetEntity
+                            ))
+                        {
+                            float3 zombiePosition = entityManager
+                                .GetComponentData<LocalTransform>(entity)
+                                .Position;
+                            float3 targetPosition = entityManager
+                                .GetComponentData<LocalTransform>(targetEntity)
+                                .Position;
+
+                            attack.HitTarget = targetEntity;
+                            attack.HitDistanceSq = math.distancesq(
+                                zombiePosition.xz,
+                                targetPosition.xz
+                            );
+                        }
+                    }
                 }
 
                 if (!_animationController.UpdateZombieAttack(visual))
@@ -102,7 +133,16 @@ namespace Visuals.Managers
 
                 attack.State = ZombieAttackState.None;
                 attack.AttackType = 0;
-                attack.HitPending = 0;
+                // Оставляем ожидающий hit для ZombieAttackDamageSystem:
+                // визуальный слой обновляется после ECS-систем в этом кадре.
+                if (attack.HitPending == 0)
+                {
+                    attack.HitTarget = Entity.Null;
+                    attack.HitDistanceSq = 0f;
+                }
+                visual.UpperBodyAttackStarted = false;
+                visual.UpperBodyAttackFinishing = false;
+                visual.UpperBodyAttackHitReported = false;
                 attack.HitApplied = 0;
                 attack.CooldownRemaining = attack.AttackCooldown;
 

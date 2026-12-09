@@ -36,6 +36,8 @@ namespace Components
         
         public byte HitPending;
         public byte HitApplied;
+        public Entity HitTarget;
+        public float HitDistanceSq;
     }
 
     public struct ZombieHealth : IComponentData

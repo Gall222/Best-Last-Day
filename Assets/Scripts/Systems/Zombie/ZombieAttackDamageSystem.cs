@@ -3,12 +3,13 @@ using Components;
 using Unity.Burst;
 using Unity.Entities;
 using Unity.Mathematics;
-using Unity.Transforms;
 
 namespace Systems.Zombie
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(ZombieAttackSystem))]
+    [UpdateAfter(typeof(ZombieMovementSystem))]
+    [UpdateAfter(typeof(Systems.Navigation.CitizenNavigationSystem))]
     public partial struct ZombieAttackDamageSystem : ISystem
     {
         [BurstCompile]
@@ -20,14 +21,7 @@ namespace Systems.Zombie
             var stateLookup =
                 SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
 
-            var transformLookup =
-                SystemAPI.GetComponentLookup<LocalTransform>(true);
-
-            foreach (var (attack, target, transform)
-                     in SystemAPI.Query<
-                             RefRW<ZombieAttack>,
-                             RefRO<ZombieTarget>,
-                             RefRO<LocalTransform>>()
+            foreach (var attack in SystemAPI.Query<RefRW<ZombieAttack>>()
                          .WithAll<ZombieTag>())
             {
                 ref ZombieAttack attackData = ref attack.ValueRW;
@@ -36,26 +30,24 @@ namespace Systems.Zombie
                     attackData.HitApplied != 0)
                     continue;
 
+                Entity targetEntity = attackData.HitTarget;
+                float hitDistanceSq = attackData.HitDistanceSq;
+
                 attackData.HitPending = 0;
                 attackData.HitApplied = 1;
-
-                Entity targetEntity = target.ValueRO.Target;
+                attackData.HitTarget = Entity.Null;
+                attackData.HitDistanceSq = 0f;
 
                 if (targetEntity == Entity.Null ||
                     !healthLookup.HasComponent(targetEntity) ||
-                    !stateLookup.HasComponent(targetEntity) ||
-                    !transformLookup.HasComponent(targetEntity))
+                    !stateLookup.HasComponent(targetEntity))
                     continue;
 
                 if (stateLookup[targetEntity].Value == CitizenState.Dead)
                     continue;
 
-                float distanceSq = math.distancesq(
-                    transform.ValueRO.Position.xz,
-                    transformLookup[targetEntity].Position.xz
-                );
-
-                if (distanceSq > attackData.AttackRange * attackData.AttackRange)
+                if (hitDistanceSq >
+                    attackData.AttackRange * attackData.AttackRange)
                     continue;
 
                 CitizenHealth health = healthLookup[targetEntity];
