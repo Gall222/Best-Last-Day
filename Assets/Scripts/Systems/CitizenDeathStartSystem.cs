@@ -11,8 +11,6 @@ namespace Systems
     {
         private EntityQuery _query;
         private EntityQuery _configQuery;
-        
-        private Random _random;
 
         public void OnCreate(ref SystemState state)
         {
@@ -20,14 +18,13 @@ namespace Systems
                 ComponentType.ReadOnly<Citizen>(),
                 ComponentType.ReadOnly<CitizenHealth>(),
                 ComponentType.ReadWrite<CitizenStateComponent>(),
-                ComponentType.ReadWrite<KnockdownTarget>(),
+                ComponentType.ReadOnly<KnockdownTarget>(),
                 ComponentType.Exclude<CitizenDeathProgress>(),
                 ComponentType.Exclude<ZombieTag>()
             );
             _configQuery = state.GetEntityQuery(
                 ComponentType.ReadOnly<ZombieVirusConfig>()
             );
-            _random = Random.CreateFromIndex(12345);
         }
 
         public void OnUpdate(ref SystemState state)
@@ -55,24 +52,6 @@ namespace Systems
 
                 citizenState.Value = CitizenState.Dead;
                 
-                var knockdownTarget =
-                    entityManager.GetComponentData<KnockdownTarget>(entity);
-
-                if (knockdownTarget.State != BodyState.Falling &&
-                    knockdownTarget.State != BodyState.Lying)
-                {
-                    knockdownTarget.State = BodyState.Falling;
-                    knockdownTarget.LyingPose = _random.NextBool()
-                        ? LyingPose.Back
-                        : LyingPose.Front;
-
-                    knockdownTarget.Timer = 0f;
-                    knockdownTarget.FallAnimationFinished = 0;
-                    knockdownTarget.GetUpAnimationFinished = 0;
-
-                    entityManager.SetComponentData(entity, knockdownTarget);
-                }
-
                 entityManager.SetComponentData(
                     entity,
                     citizenState

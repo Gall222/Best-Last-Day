@@ -8,6 +8,7 @@ namespace Systems.Zombie
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(ZombieTargetSystem))]
+    [UpdateAfter(typeof(Systems.Knockdown.KnockdownStateSystem))]
     public partial struct ZombieAttackSystem : ISystem
     {
         [BurstCompile]

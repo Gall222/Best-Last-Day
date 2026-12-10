@@ -63,6 +63,8 @@ namespace Components
         public Entity Source;
         public Entity Target;
         public float Chance;
+        public LyingPose LyingPose;
+        public byte Accepted;
     }
     
     public struct KnockdownConfig : IComponentData

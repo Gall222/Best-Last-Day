@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a418a1dde227483289c01939776c67fb, type: 3}
+  m_Name: AgentPerceptionSettings
+  m_EditorClassIdentifier: Assembly-CSharp::Settings.AgentPerceptionSettings
+  detectionRadius: 12
+  forgetThreatRadius: 15
+  attackDistance: 3
+  decisionCooldown: 1.5
+  panicBaseScore: 0.1
+  panicFearWeight: 0.25
+  panicLowCourageWeight: 0.15
+  panicLowResistanceWeight: 0.15
+  panicProximityWeight: 0.15
+  witnessedAttackPanicWeight: 0.35
+  victimPanicWeight: 0.35
+  victimAttackWeight: 0.3
+  panicPerAdditionalZombieWeight: 0.1
+  attackPerAdditionalZombiePenalty: 0.15
+  attackAggressionWeight: 0.45
+  attackCourageWeight: 0.4
+  attackLowFearWeight: 0.25
+  attackFalloffDistance: 6
+  observeCuriosityWeight: 0.35
+  observePanicResistanceWeight: 0.3
+  observeCourageWeight: 0.25
+  witnessAttackRadius: 40

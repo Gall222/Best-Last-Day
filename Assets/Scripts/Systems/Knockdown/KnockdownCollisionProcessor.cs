@@ -64,7 +64,8 @@ namespace Systems.Knockdown
                     {
                         Source = entityA,
                         Target = entityB,
-                        Chance = chance
+                        Chance = chance,
+                        Accepted = 0
                     });
 
                     targetB.CollisionCooldown = CollisionCooldownDuration;
@@ -93,7 +94,8 @@ namespace Systems.Knockdown
                     {
                         Source = entityB,
                         Target = entityA,
-                        Chance = chance
+                        Chance = chance,
+                        Accepted = 0
                     });
 
                     targetA.CollisionCooldown = CollisionCooldownDuration;

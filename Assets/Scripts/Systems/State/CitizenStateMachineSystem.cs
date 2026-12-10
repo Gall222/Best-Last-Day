@@ -83,7 +83,16 @@ namespace Systems.State
                 if (currentState == CitizenState.Panic)
                 {
                     if (!hasPanicConfig)
+                    {
+                        currentState = TryRestoreRoute(
+                            entity,
+                            ref navigationLookup,
+                            ref walkPointLookup,
+                            ref neighbourLookup)
+                            ? CitizenState.Walking
+                            : CitizenState.Idle;
                         continue;
+                    }
 
                     if (!navigationLookup.HasComponent(entity))
                     {

@@ -6,6 +6,7 @@ namespace Systems.Knockdown
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(Knockdown.KnockdownDetectionSystem))]
+    [UpdateAfter(typeof(Systems.CitizenDeathStartSystem))]
     public partial class KnockdownEventProcessingSystem : SystemBase
     {
         private EntityQuery _configQuery;
@@ -30,9 +31,6 @@ namespace Systems.Knockdown
             DynamicBuffer<KnockdownEvent> events =
                 EntityManager.GetBuffer<KnockdownEvent>(configEntity);
             
-            int eventCount = events.Length;
-            int fallenCount = 0;
-            
             for (int i = 0; i < events.Length; i++)
             {
                 KnockdownEvent knockdownEvent = events[i];
@@ -47,6 +45,13 @@ namespace Systems.Knockdown
 
                 KnockdownTarget knockdownTarget =
                     EntityManager.GetComponentData<KnockdownTarget>(target);
+
+                if (EntityManager.HasComponent<CitizenStateComponent>(target) &&
+                    EntityManager.GetComponentData<CitizenStateComponent>(target).Value ==
+                    CitizenState.Dead)
+                {
+                    continue;
+                }
 
                 // Персонаж уже падает или лежит.
                 if (knockdownTarget.State != BodyState.Standing)
@@ -68,27 +73,16 @@ namespace Systems.Knockdown
                 if (random.NextFloat(0f, 1f) > knockdownEvent.Chance)
                     continue;
 
-                knockdownTarget.State = BodyState.Falling;
-                knockdownTarget.LyingPose = KnockdownDirectionResolver.Resolve(
+                knockdownEvent.LyingPose = KnockdownDirectionResolver.Resolve(
                     EntityManager,
                     knockdownEvent.Source,
                     target,
                     random
                 );
 
-                knockdownTarget.Timer = 0f;
-                knockdownTarget.FallAnimationFinished = 0;
-                knockdownTarget.GetUpAnimationFinished = 0;
-
-                EntityManager.SetComponentData(target, knockdownTarget);
-                fallenCount++;
+                knockdownEvent.Accepted = 1;
+                events[i] = knockdownEvent;
             }
-            /*if (eventCount > 0)
-            {
-                UnityEngine.Debug.Log(
-                    $"Knockdown: events={eventCount}, fallen={fallenCount}"
-                );
-            }*/
         }
     }
 }
