@@ -31,6 +31,7 @@ namespace Systems
                              RefRO<AgentPerception>,
                              RefRO<AgentPersonality>,
                              RefRO<CitizenStateComponent>>()
+                         .WithAll<Citizen>()
                          .WithNone<ZombieTag>()
                          .WithEntityAccess())
             {
@@ -126,20 +127,6 @@ namespace Systems
                 bool urgentReaction = isVictim || witnessedAttack ||
                     (citizenState.ValueRO.Value == CitizenState.Recovering &&
                      hasThreat);
-                
-                if (isVictim || witnessedAttack ||
-                    citizenState.ValueRO.Value == CitizenState.Panic)
-                {
-                    UnityEngine.Debug.Log(
-                        $"[Decision] Action={currentDecision.Action}, " +
-                        $"State={citizenState.ValueRO.Value}, " +
-                        $"HasThreat={hasThreat}, " +
-                        $"Victim={isVictim}, " +
-                        $"Witnessed={witnessedAttack}, " +
-                        $"AttackingZombie={perceptionData.AttackingZombie}, " +
-                        $"Cooldown={currentDecision.Cooldown:F2}"
-                    );
-                }
                 
                 currentDecision.Cooldown -= deltaTime;
 

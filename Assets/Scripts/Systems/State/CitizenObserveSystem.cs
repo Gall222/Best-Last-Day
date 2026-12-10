@@ -32,6 +32,9 @@ namespace Systems.State
                 if (citizenState.ValueRO.Value == CitizenState.Dead)
                     continue;
 
+                if (citizenState.ValueRO.Value != CitizenState.Observing)
+                    continue;
+
                 if (knockdownTarget.ValueRO.State != BodyState.Standing)
                     continue;
 

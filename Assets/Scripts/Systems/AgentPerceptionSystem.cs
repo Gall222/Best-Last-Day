@@ -130,7 +130,6 @@ namespace Systems
                             if (victim == citizenEntity)
                             {
                                 isAttackVictim = 1;
-                                witnessedAttack = 1;
                             }
                             
                             float distanceToVictimSq = math.distancesq(
@@ -138,11 +137,6 @@ namespace Systems
                                 transformLookup[victim].Position
                             );
 
-                            if (nearestThreat == zombie ||
-                                distanceToVictimSq <= witnessAttackRadiusSq)
-                            {
-                                witnessedAttack = 1;
-                            }
                             if (victim == citizenEntity ||
                                 nearestThreat == zombie ||
                                 distanceToVictimSq <= witnessAttackRadiusSq)
