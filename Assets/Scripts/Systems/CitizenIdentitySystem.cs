@@ -53,10 +53,6 @@ namespace Systems
                 );
 
                 counter.NextId++;
-
-                UnityEngine.Debug.Log(
-                    $"Создан житель ID: {counter.NextId - 1}"
-                );
             }
 
             state.EntityManager.SetComponentData(

@@ -18,7 +18,7 @@ MonoBehaviour:
   rotationSpeed: 5
   maxHealth: 100
   prefabs:
-  - {fileID: 11400000, guid: 83ec8cbff8e869243ad3823f6af8ee70, type: 2}
+  - {fileID: 11400000, guid: 9df28fc4e2ce23b46a2a837d3c82238b, type: 2}
   aggression:
     Min: 0.1
     Max: 0.8
