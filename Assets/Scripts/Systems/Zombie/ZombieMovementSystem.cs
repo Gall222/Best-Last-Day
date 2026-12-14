@@ -1,7 +1,9 @@
 ﻿using Components;
+using Systems.Movement;
 using Unity.Burst;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Physics;
 using Unity.Transforms;
 
 namespace Systems.Zombie
@@ -14,6 +16,12 @@ namespace Systems.Zombie
         public void OnUpdate(ref SystemState state)
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
+
+            // Один раз за кадр получаем физический мир для проверки препятствий.
+            var obstacleProbe = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(
+                out var physicsWorld)
+                ? new MovementObstacleProbe(physicsWorld.CollisionWorld)
+                : MovementObstacleProbe.Disabled;
 
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
@@ -68,7 +76,8 @@ namespace Systems.Zombie
                     movement.ValueRO,
                     targetPosition,
                     stopDistance,
-                    deltaTime
+                    deltaTime,
+                    obstacleProbe
                 );
             }
         }

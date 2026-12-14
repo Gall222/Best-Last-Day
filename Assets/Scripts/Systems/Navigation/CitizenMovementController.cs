@@ -1,4 +1,5 @@
 ﻿using Components;
+using Systems.Movement;
 using Unity.Mathematics;
 using Unity.Transforms;
 
@@ -14,7 +15,8 @@ namespace Systems.Navigation
             CitizenState currentState,
             float3 targetPosition,
             float3 avoidance,
-            float deltaTime)
+            float deltaTime,
+            in MovementObstacleProbe obstacleProbe)
         {
             float3 currentPosition = transform.Position;
 
@@ -65,6 +67,13 @@ namespace Systems.Navigation
             float step = math.min(
                 currentSpeed * deltaTime,
                 distance
+            );
+
+            // Ограничиваем шаг статичными препятствиями окружения.
+            step = obstacleProbe.LimitStep(
+                transform.Position,
+                finalDirection,
+                step
             );
 
             transform.Position += finalDirection * step;

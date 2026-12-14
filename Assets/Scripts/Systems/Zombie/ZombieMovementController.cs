@@ -1,4 +1,5 @@
 ﻿using Components;
+using Systems.Movement;
 using Unity.Mathematics;
 using Unity.Transforms;
 
@@ -11,7 +12,8 @@ namespace Systems.Zombie
             in ZombieMovement movement,
             float3 targetPosition,
             float stopDistance,
-            float deltaTime)
+            float deltaTime,
+            in MovementObstacleProbe obstacleProbe)
         {
             float3 direction = targetPosition - transform.Position;
             direction.y = 0f;
@@ -42,6 +44,13 @@ namespace Systems.Zombie
             float step = math.min(
                 movement.Speed * deltaTime,
                 distance - stopDistance
+            );
+
+            // Ограничиваем шаг статичными препятствиями окружения.
+            step = obstacleProbe.LimitStep(
+                transform.Position,
+                horizontalDirection,
+                step
             );
 
             transform.Position += horizontalDirection * step;

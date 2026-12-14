@@ -1,8 +1,10 @@
 using Components;
+using Systems.Movement;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Physics;
 using Unity.Transforms;
 
 namespace Systems.Navigation
@@ -35,6 +37,13 @@ namespace Systems.Navigation
         public void OnUpdate(ref SystemState state)
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
+
+            // Один раз за кадр получаем физический мир для проверки препятствий.
+            var obstacleProbe = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(
+                out var physicsWorld)
+                ? new MovementObstacleProbe(physicsWorld.CollisionWorld)
+                : MovementObstacleProbe.Disabled;
+
             var entities = _citizenQuery.ToEntityArray(
                 state.WorldUpdateAllocator
             );
@@ -135,7 +144,8 @@ namespace Systems.Navigation
                     currentState,
                     targetPosition,
                     avoidance,
-                    deltaTime
+                    deltaTime,
+                    obstacleProbe
                 );
             }
         }
