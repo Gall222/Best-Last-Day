@@ -134,15 +134,15 @@ namespace Authoring
                         TransformUsageFlags.None
                     );
 
+                    var navigationRandom = Random.CreateFromIndex((uint)(entity.Index + 1));
+                    AddComponent(entity, CitizenPanicNavigation.Create(ref navigationRandom));
                     AddComponent(entity, new CitizenNavigation
                     {
                         CurrentPoint = startPoint,
                         TargetPosition =
                             authoring.startPoint.transform.position,
 
-                        Random = Random.CreateFromIndex(
-                            (uint)(entity.Index + 1)
-                        ),
+                        Random = navigationRandom,
                         RouteEnded = 0,
                         PanicTargetSet = 0
                     });

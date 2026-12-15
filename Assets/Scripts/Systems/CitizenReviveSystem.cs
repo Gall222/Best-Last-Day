@@ -28,6 +28,7 @@ namespace Systems
 
             var navigationLookup =
                 SystemAPI.GetComponentLookup<CitizenNavigation>(true);
+            var panicRoutes = SystemAPI.GetComponentLookup<CitizenPanicNavigation>(true);
 
             ZombieVirusConfig config =
                 _configQuery.GetSingleton<ZombieVirusConfig>();
@@ -74,6 +75,8 @@ namespace Systems
                 ecb.RemoveComponent<CitizenMovement>(entity);
                 if (navigationLookup.HasComponent(entity))
                     ecb.RemoveComponent<CitizenNavigation>(entity);
+                if (panicRoutes.HasComponent(entity))
+                    ecb.RemoveComponent<CitizenPanicNavigation>(entity);
             }
 
             ecb.Playback(state.EntityManager);

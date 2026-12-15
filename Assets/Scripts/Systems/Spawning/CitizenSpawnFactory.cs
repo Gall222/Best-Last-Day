@@ -92,6 +92,7 @@ namespace Systems.Spawning
                 ref random
             );
 
+            entityManager.SetComponentData(citizen, CitizenPanicNavigation.Create(ref navigation.Random));
             entityManager.SetComponentData(citizen, navigation);
 
             entityManager.SetComponentData(

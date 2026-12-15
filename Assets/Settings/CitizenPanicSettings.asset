@@ -18,3 +18,8 @@ MonoBehaviour:
   panicDurationMax: 10
   terrifiedDurationMin: 3
   terrifiedDurationMax: 7
+  graphRetryInterval: 1
+  safetyMargin: 0.2
+  maxEntryCandidates: 3
+  entryLookAheadDistance: 2
+  minSegmentProgress: 0.5

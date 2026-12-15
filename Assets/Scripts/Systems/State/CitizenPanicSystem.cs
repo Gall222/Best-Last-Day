@@ -1,8 +1,11 @@
 using Components;
+using Systems.Movement;
+using Systems.Navigation;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Physics;
 using Unity.Transforms;
-using UnityEngine;
 
 namespace Systems.State
 {
@@ -13,10 +16,13 @@ namespace Systems.State
     public partial struct CitizenPanicSystem : ISystem
     {
         private EntityQuery _panicConfigQuery;
+        private EntityQuery _nodes;
         private bool _configurationErrorLogged;
 
         public void OnCreate(ref SystemState state)
         {
+            _nodes = state.GetEntityQuery(ComponentType.ReadOnly<PanicPoint>(),
+                ComponentType.ReadOnly<PanicPointConnection>());
             _panicConfigQuery = state.GetEntityQuery(
                 ComponentType.ReadOnly<CitizenPanicConfig>()
             );
@@ -24,61 +30,100 @@ namespace Systems.State
 
         public void OnUpdate(ref SystemState state)
         {
-            if (!SystemAPI.TryGetSingleton<CitizenPanicConfig>(
-                    out var config))
+            bool configured = SystemAPI.TryGetSingleton<CitizenPanicConfig>(out var config);
+            if (!configured && !_configurationErrorLogged)
             {
-                if (!_configurationErrorLogged)
-                {
-                    UnityEngine.Debug.LogError(
-                        "CitizenPanicSystem requires exactly one " +
-                        $"CitizenPanicConfig; found {_panicConfigQuery.CalculateEntityCount()}. " +
-                        "Panic transitions are paused until configuration is fixed."
-                    );
-                    _configurationErrorLogged = true;
-                }
-
-                return;
+                UnityEngine.Debug.LogError("CitizenPanicSystem requires exactly one " +
+                    $"CitizenPanicConfig; found {_panicConfigQuery.CalculateEntityCount()}.");
             }
+            _configurationErrorLogged = !configured;
 
-            _configurationErrorLogged = false;
+            float dt = SystemAPI.Time.DeltaTime;
+            var transformLookup = SystemAPI.GetComponentLookup<LocalTransform>(true);
+            var planner = new PanicRoutePlanner(SystemAPI.GetComponentLookup<PanicPoint>(true),
+                SystemAPI.GetBufferLookup<PanicPointConnection>(true), config);
+            bool hasPhysics = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics);
+            var probe = hasPhysics ? new MovementObstacleProbe(physics.CollisionWorld) : MovementObstacleProbe.Disabled;
+            NativeArray<Entity> nodes = default;
+            bool loadedNodes = false;
 
-            var transformLookup =
-                SystemAPI.GetComponentLookup<LocalTransform>(true);
-            foreach (var (citizenState, navigation, transform, decision) in
+            foreach (var (citizenState, navigation, transform, decision, panicRoute, body) in
                      SystemAPI.Query<
                              RefRO<CitizenStateComponent>,
                              RefRW<CitizenNavigation>,
                              RefRO<LocalTransform>,
-                             RefRO<AgentDecision>>()
+                             RefRO<AgentDecision>,
+                             RefRW<CitizenPanicNavigation>,
+                             RefRO<KnockdownTarget>>()
                          .WithAll<Citizen>())
             {
-                if (citizenState.ValueRO.Value != CitizenState.Panic)
+                if (!configured || citizenState.ValueRO.Value != CitizenState.Panic)
+                {
+                    if (panicRoute.ValueRO.Phase != PanicRoutePhase.None)
+                        panicRoute.ValueRW.ClearRoute();
+                    continue;
+                }
+                if (body.ValueRO.State != BodyState.Standing)
                     continue;
 
+                ref var route = ref panicRoute.ValueRW;
+                ref var nav = ref navigation.ValueRW;
                 float3 position = transform.ValueRO.Position;
-                bool reachedTarget = navigation.ValueRO.PanicTargetSet != 0 &&
-                    math.distance(position, navigation.ValueRO.TargetPosition) <
-                    config.TargetReachedDistance;
+                bool reached = math.distance(position, nav.TargetPosition) <= config.TargetReachedDistance;
+                bool leftSegment = false;
+                if (route.Phase == PanicRoutePhase.Entering || route.Phase == PanicRoutePhase.Following)
+                {
+                    if (planner.TryContinue(position, ref route, ref nav, reached))
+                        continue;
 
-                bool shouldChooseTarget = navigation.ValueRO.PanicTargetSet == 0 ||
-                                          reachedTarget ||
-                                          (decision.ValueRO.Reactions & ReactionFlags.RedirectPanic) != 0;
-                if (!shouldChooseTarget)
+                    // Until junction selection is implemented, leave the graph for one retry interval.
+                    route.ClearRoute();
+                    route.Phase = PanicRoutePhase.Fallback;
+                    route.RetryRemaining = config.GraphRetryInterval;
+                    leftSegment = true;
+                }
+                else
+                    route.RetryRemaining = math.max(0f, route.RetryRemaining - dt);
+
+                bool redirect = (decision.ValueRO.Reactions & ReactionFlags.RedirectPanic) != 0;
+                bool needsTarget = leftSegment || reached || nav.PanicTargetSet == 0 || redirect;
+                if (route.RetryRemaining > 0f && !needsTarget)
                     continue;
 
                 float3 forward = math.forward(transform.ValueRO.Rotation);
                 forward.y = 0f;
                 float3 fleeDirection = math.normalizesafe(forward, math.forward());
-                if (transformLookup.TryGetComponent(decision.ValueRO.Target, out var threat))
+                bool hasThreat = transformLookup.TryGetComponent(decision.ValueRO.Target, out var threat);
+                if (hasThreat)
                 {
                     float3 away = position - threat.Position;
                     away.y = 0f;
                     fleeDirection = math.normalizesafe(away, fleeDirection);
                 }
 
-                navigation.ValueRW.TargetPosition =
-                    position + fleeDirection * config.PanicDistance;
-                navigation.ValueRW.PanicTargetSet = 1;
+                if (route.RetryRemaining <= 0f)
+                {
+                    if (hasPhysics && !loadedNodes)
+                    {
+                        nodes = _nodes.ToEntityArray(state.WorldUpdateAllocator);
+                        loadedNodes = true;
+                    }
+                    if (hasPhysics && planner.TryEnter(nodes, position, fleeDirection, hasThreat,
+                            probe, ref route, out var entry))
+                    {
+                        nav.TargetPosition = entry;
+                        nav.PanicTargetSet = 1;
+                        continue;
+                    }
+                    route.Phase = PanicRoutePhase.Fallback;
+                    route.RetryRemaining = config.GraphRetryInterval;
+                }
+
+                if (needsTarget)
+                {
+                    nav.TargetPosition = position + fleeDirection * config.PanicDistance;
+                    nav.PanicTargetSet = 1;
+                }
             }
         }
     }

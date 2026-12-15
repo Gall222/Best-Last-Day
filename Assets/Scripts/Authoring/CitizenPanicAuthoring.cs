@@ -38,6 +38,18 @@ namespace Authoring
                     return;
                 }
 
+                if (!math.isfinite(settings.graphRetryInterval) || settings.graphRetryInterval <= 0f ||
+                    !math.isfinite(settings.safetyMargin) || settings.safetyMargin < 0f ||
+                    settings.maxEntryCandidates < 1 ||
+                    settings.maxEntryCandidates > CitizenPanicConfig.EntryCandidateLimit ||
+                    !ValidRange(settings.minSegmentProgress, settings.entryLookAheadDistance) ||
+                    settings.minSegmentProgress <= settings.targetReachedDistance)
+                {
+                    Debug.LogError("Invalid Panic Graph Navigation settings. Check retry interval, margin, " +
+                                   "candidate count and arrival threshold < minimum progress <= look-ahead.", authoring);
+                    return;
+                }
+
                 Entity entity = GetEntity(TransformUsageFlags.None);
 
                 AddComponent(entity, new CitizenPanicConfig
@@ -47,7 +59,12 @@ namespace Authoring
                     PanicDurationMin = settings.panicDurationMin,
                     PanicDurationMax = settings.panicDurationMax,
                     TerrifiedDurationMin = settings.terrifiedDurationMin,
-                    TerrifiedDurationMax = settings.terrifiedDurationMax
+                    TerrifiedDurationMax = settings.terrifiedDurationMax,
+                    GraphRetryInterval = settings.graphRetryInterval,
+                    SafetyMargin = settings.safetyMargin,
+                    MaxEntryCandidates = settings.maxEntryCandidates,
+                    EntryLookAheadDistance = settings.entryLookAheadDistance,
+                    MinSegmentProgress = settings.minSegmentProgress
                 });
             }
         }

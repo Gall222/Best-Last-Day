@@ -30,6 +30,7 @@ namespace Systems.Zombie
 
             var navigationLookup =
                 SystemAPI.GetComponentLookup<CitizenNavigation>(true);
+            var panicRoutes = SystemAPI.GetComponentLookup<CitizenPanicNavigation>(true);
 
             EntityCommandBuffer ecb =
                 new EntityCommandBuffer(Allocator.Temp);
@@ -56,6 +57,8 @@ namespace Systems.Zombie
 
                 if (navigationLookup.HasComponent(entity))
                     ecb.RemoveComponent<CitizenNavigation>(entity);
+                if (panicRoutes.HasComponent(entity))
+                    ecb.RemoveComponent<CitizenPanicNavigation>(entity);
             }
 
             ecb.Playback(state.EntityManager);

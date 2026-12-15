@@ -104,12 +104,9 @@ namespace Systems.Navigation
                 float3 direction = targetPosition - currentPosition;
                 float distance = math.length(direction);
 
-                // Достигли текущей точки.
-                if (distance < ArrivalDistance)
+                // Panic handles its own arrival threshold before movement.
+                if (currentState == CitizenState.Walking && distance < ArrivalDistance)
                 {
-                    if (currentState != CitizenState.Walking)
-                        continue;
-
                     Entity currentPoint = navigation.ValueRO.CurrentPoint;
 
                     if (!CitizenRoutePlanner.TryGetNextTarget(
