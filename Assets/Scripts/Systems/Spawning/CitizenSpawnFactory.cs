@@ -96,7 +96,7 @@ namespace Systems.Spawning
 
             entityManager.SetComponentData(
                 citizen,
-                new CitizenRecovery
+                new CitizenEmotionTimer
                 {
                     RemainingTime = 0f
                 }

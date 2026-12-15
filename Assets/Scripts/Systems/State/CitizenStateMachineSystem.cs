@@ -8,7 +8,6 @@ namespace Systems.State
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(AgentDecisionSystem))]
-    [UpdateAfter(typeof(CitizenRecoverySystem))]
     [UpdateBefore(typeof(CitizenPanicSystem))]
     [UpdateBefore(typeof(CitizenObserveSystem))]
     public partial struct CitizenStateMachineSystem : ISystem
@@ -19,18 +18,11 @@ namespace Systems.State
                 out var panicConfig
             );
 
-            var perceptionLookup =
-                SystemAPI.GetComponentLookup<AgentPerception>(true);
-            var recoveryLookup =
-                SystemAPI.GetComponentLookup<CitizenRecovery>();
+            var timers = SystemAPI.GetComponentLookup<CitizenEmotionTimer>();
             var navigationLookup =
                 SystemAPI.GetComponentLookup<CitizenNavigation>();
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
-            var zombieLookup =
-                SystemAPI.GetComponentLookup<ZombieTag>(true);
-            var attackLookup =
-                SystemAPI.GetComponentLookup<ZombieAttack>(true);
             var walkPointLookup =
                 SystemAPI.GetComponentLookup<WalkPoint>(true);
             var neighbourLookup =
@@ -53,107 +45,47 @@ namespace Systems.State
                     continue;
                 }
 
-                AgentPerception perception = default;
-                if (perceptionLookup.HasComponent(entity))
-                    perception = perceptionLookup[entity];
-
-                bool hasThreat = perception.HasThreat != 0 &&
-                                 perception.Threat != Entity.Null &&
-                                 zombieLookup.HasComponent(perception.Threat) &&
-                                 transformLookup.HasComponent(perception.Threat);
-
-                Entity activeAttacker = Entity.Null;
-                if (perception.WitnessedAttack != 0 &&
-                    perception.AttackingZombie != Entity.Null &&
-                    zombieLookup.HasComponent(perception.AttackingZombie) &&
-                    transformLookup.HasComponent(perception.AttackingZombie) &&
-                    attackLookup.HasComponent(perception.AttackingZombie))
+                bool inPanic = currentState == CitizenState.Panic;
+                bool terrified = currentState == CitizenState.Terrified;
+                bool wantsPanic = currentDecision.Action == AgentAction.Panic;
+                if (inPanic || terrified || wantsPanic)
                 {
-                    ZombieAttack attack = attackLookup[perception.AttackingZombie];
-                    if (attack.State == ZombieAttackState.Starting ||
-                        attack.State == ZombieAttackState.Attacking)
+                    bool hasTimer = timers.TryGetComponent(entity, out var timer);
+                    if (hasPanicConfig && hasTimer && navigationLookup.HasComponent(entity))
                     {
-                        activeAttacker = perception.AttackingZombie;
-                    }
-                }
+                        // Only expiry can end a committed panic period.
+                        if (inPanic && timer.RemainingTime > 0f)
+                            continue;
 
-                bool hasActiveThreat = hasThreat || activeAttacker != Entity.Null;
+                        bool threatened = IsValidTarget(currentDecision.Target, ref transformLookup);
+                        if (threatened && wantsPanic)
+                        {
+                            BeginPeriod(entity, CitizenState.Panic, ref currentState, panicConfig,
+                                ref timers, ref navigationLookup);
+                            continue;
+                        }
 
-                // Panic is committed until its escape target is reached safely.
-                if (currentState == CitizenState.Panic)
-                {
-                    if (!hasPanicConfig)
-                    {
-                        currentState = TryRestoreRoute(
-                            entity,
-                            ref navigationLookup,
-                            ref walkPointLookup,
-                            ref neighbourLookup)
-                            ? CitizenState.Walking
-                            : CitizenState.Idle;
-                        continue;
-                    }
+                        if (inPanic)
+                        {
+                            BeginPeriod(entity, CitizenState.Terrified, ref currentState, panicConfig,
+                                ref timers, ref navigationLookup);
+                            continue;
+                        }
 
-                    if (!navigationLookup.HasComponent(entity))
-                    {
-                        currentState = currentDecision.Action == AgentAction.Observe &&
-                                       IsValidTarget(currentDecision.Target, ref transformLookup)
-                            ? CitizenState.Observing
-                            : CitizenState.Idle;
-                        continue;
+                        // With no escape, hold at zero until a later decision or threat loss.
+                        if (terrified && (timer.RemainingTime > 0f || threatened))
+                            continue;
                     }
 
-                    CitizenNavigation navigation = navigationLookup[entity];
-                    if (navigation.PanicTargetSet == 0 ||
-                        !transformLookup.HasComponent(entity))
+                    if (inPanic || terrified)
                     {
-                        continue;
-                    }
-
-                    bool reachedEscapeTarget = math.distance(
-                        transformLookup[entity].Position,
-                        navigation.TargetPosition
-                    ) < panicConfig.TargetReachedDistance;
-
-                    if (hasActiveThreat || !reachedEscapeTarget)
-                        continue;
-
-                    if (recoveryLookup.HasComponent(entity))
-                    {
-                        currentState = CitizenState.Recovering;
-                        CitizenRecovery recovery = recoveryLookup[entity];
-                        recovery.RemainingTime = panicConfig.RecoveryDuration;
-                        recoveryLookup[entity] = recovery;
-                    }
-                    else
-                    {
-                        currentState = TryRestoreRoute(
-                            entity,
-                            ref navigationLookup,
-                            ref walkPointLookup,
-                            ref neighbourLookup)
+                        if (hasTimer)
+                            timers[entity] = default;
+                        currentState = TryRestoreRoute(entity, ref navigationLookup,
+                            ref walkPointLookup, ref neighbourLookup)
                             ? CitizenState.Walking
                             : CitizenState.Idle;
                     }
-
-                    continue;
-                }
-
-                if (currentDecision.Action == AgentAction.Panic)
-                {
-                    // Missing or duplicate configuration is diagnosed by the
-                    // panic executor; do not enter a state it cannot execute.
-                    if (hasPanicConfig &&
-                        hasActiveThreat &&
-                        navigationLookup.HasComponent(entity))
-                    {
-                        CitizenNavigation navigation = navigationLookup[entity];
-                        navigation.PanicTargetSet = 0;
-                        navigation.RouteEnded = 0;
-                        navigationLookup[entity] = navigation;
-                        currentState = CitizenState.Panic;
-                    }
-
                     continue;
                 }
 
@@ -178,22 +110,6 @@ namespace Systems.State
                     continue;
                 }
 
-                if (currentState == CitizenState.Recovering &&
-                    !hasActiveThreat &&
-                    currentDecision.Action == AgentAction.None &&
-                    recoveryLookup.HasComponent(entity) &&
-                    recoveryLookup[entity].RemainingTime <= 0f)
-                {
-                    currentState = TryRestoreRoute(
-                        entity,
-                        ref navigationLookup,
-                        ref walkPointLookup,
-                        ref neighbourLookup)
-                        ? CitizenState.Walking
-                        : CitizenState.Idle;
-                    continue;
-                }
-
                 if (currentState == CitizenState.Walking &&
                     navigationLookup.HasComponent(entity) &&
                     navigationLookup[entity].RouteEnded != 0)
@@ -201,6 +117,25 @@ namespace Systems.State
                     currentState = CitizenState.Idle;
                 }
             }
+        }
+
+        private static void BeginPeriod(
+            Entity entity,
+            CitizenState nextState,
+            ref CitizenState currentState,
+            in CitizenPanicConfig config,
+            ref ComponentLookup<CitizenEmotionTimer> timers,
+            ref ComponentLookup<CitizenNavigation> navigationLookup)
+        {
+            var navigation = navigationLookup[entity];
+            float duration = nextState == CitizenState.Panic
+                ? navigation.Random.NextFloat(config.PanicDurationMin, config.PanicDurationMax)
+                : navigation.Random.NextFloat(config.TerrifiedDurationMin, config.TerrifiedDurationMax);
+            navigation.PanicTargetSet = 0;
+            navigation.RouteEnded = 0;
+            navigationLookup[entity] = navigation;
+            timers[entity] = new CitizenEmotionTimer { RemainingTime = duration };
+            currentState = nextState;
         }
 
         private static bool IsValidTarget(

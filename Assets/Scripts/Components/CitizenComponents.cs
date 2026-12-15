@@ -15,7 +15,7 @@ namespace Components
         SeekingPolice,
         Dead,
         Zombie,
-        Recovering
+        Terrified = 9
     }
     
     public enum AgentAction
@@ -26,9 +26,21 @@ namespace Components
         Observe
     }
     
+    [System.Flags]
+    public enum ReactionFlags : byte
+    {
+        None = 0,
+        Victim = 1,
+        Witness = 2,
+        TerrifiedExpired = 4,
+        EscapeUnavailable = 8,
+        RedirectPanic = 16
+    }
+
     public struct AgentDecision : IComponentData
     {
         public AgentAction Action;
+        public ReactionFlags Reactions;
         public Entity Target;
 
         // Время до следующего пересмотра решения

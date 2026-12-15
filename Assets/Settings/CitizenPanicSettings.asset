@@ -14,4 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Settings.CitizenPanicSettings
   panicDistance: 25
   targetReachedDistance: 0.15
-  recoveryDuration: 5
+  panicDurationMin: 5
+  panicDurationMax: 10
+  terrifiedDurationMin: 3
+  terrifiedDurationMax: 7

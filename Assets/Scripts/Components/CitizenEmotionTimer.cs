@@ -2,7 +2,7 @@
 
 namespace Components
 {
-    public struct CitizenRecovery : IComponentData
+    public struct CitizenEmotionTimer : IComponentData
     {
         public float RemainingTime;
     }

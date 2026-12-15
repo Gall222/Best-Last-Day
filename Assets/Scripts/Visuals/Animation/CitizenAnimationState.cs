@@ -16,6 +16,7 @@
 
         StandUpFromBack = 8,
         StandUpFromFace = 9,
+        Terrified = 10,
         
         
         ZombieIdle = 100,

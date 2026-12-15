@@ -54,7 +54,7 @@ namespace Systems
                 ComponentType.ReadWrite<AgentDecision>(),
                 ComponentType.ReadWrite<KnockdownSource>(),
                 ComponentType.ReadWrite<KnockdownTarget>(),
-                ComponentType.ReadWrite<CitizenRecovery>()
+                ComponentType.ReadWrite<CitizenEmotionTimer>()
             );
 
             _random = Random.CreateFromIndex(12345);

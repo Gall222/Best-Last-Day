@@ -53,6 +53,7 @@ namespace Authoring
                         : CitizenState.Idle
                 });
 
+                AddComponent(entity, new CitizenEmotionTimer());
                 AddComponent(entity, new CitizenMovement
                 {
                     Speed = authoring.speed,

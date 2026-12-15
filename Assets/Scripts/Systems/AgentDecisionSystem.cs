@@ -14,12 +14,11 @@ namespace Systems
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
 
-            if (!SystemAPI.TryGetSingleton<AgentPerceptionConfig>(
-                    out var config))
-            {
-                return;
-            }
-
+            bool configured = SystemAPI.TryGetSingleton<AgentPerceptionConfig>(out var config);
+            var timers = SystemAPI.GetComponentLookup<CitizenEmotionTimer>(true);
+            var movements = SystemAPI.GetComponentLookup<CitizenMovement>(true);
+            var zombies = SystemAPI.GetComponentLookup<ZombieTag>(true);
+            var attacks = SystemAPI.GetComponentLookup<ZombieAttack>(true);
             var navigationLookup =
                 SystemAPI.GetComponentLookup<CitizenNavigation>(true);
             var transformLookup =
@@ -40,99 +39,63 @@ namespace Systems
                 var perceptionData = perception.ValueRO;
                 var p = personality.ValueRO;
 
-                bool hasThreat = perceptionData.HasThreat != 0;
-                bool isVictim = perceptionData.IsAttackVictim != 0;
-                bool witnessedAttack =
-                    perceptionData.WitnessedAttack != 0;
-
-                if (citizenState.ValueRO.Value == CitizenState.Dead ||
-                    citizenState.ValueRO.Value == CitizenState.Zombie)
+                var emotion = citizenState.ValueRO.Value;
+                if (!configured || emotion == CitizenState.Dead || emotion == CitizenState.Zombie)
                 {
-                    currentDecision.Action = AgentAction.None;
-                    currentDecision.Target = Entity.Null;
-                    currentDecision.Cooldown = 0f;
-                    currentDecision.PanicScore = 0f;
-                    currentDecision.AttackScore = 0f;
-                    currentDecision.ObserveScore = 0f;
+                    currentDecision = default;
                     continue;
                 }
 
-                // Намерение прекращается, когда факты больше не подтверждают угрозу.
-                // CitizenPanicSystem продолжает бегство по CitizenState.
+                bool hasThreat = perceptionData.HasThreat != 0 &&
+                    zombies.HasComponent(perceptionData.Threat) &&
+                    transformLookup.HasComponent(perceptionData.Threat);
+                Entity attacker = perceptionData.AttackingZombie;
+                bool witnessedAttack = perceptionData.WitnessedAttack != 0 &&
+                    zombies.HasComponent(attacker) && transformLookup.HasComponent(attacker) &&
+                    attacks.TryGetComponent(attacker, out var attack) &&
+                    (attack.State == ZombieAttackState.Starting || attack.State == ZombieAttackState.Attacking);
                 if (!hasThreat && !witnessedAttack)
                 {
-                    currentDecision.Action = AgentAction.None;
-                    currentDecision.Target = Entity.Null;
-                    currentDecision.Cooldown = 0f;
-
-                    currentDecision.PanicScore = 0f;
-                    currentDecision.AttackScore = 0f;
-                    currentDecision.ObserveScore = 0f;
-
+                    // An active emotional period is owned by the state machine.
+                    currentDecision = default;
                     continue;
                 }
 
-                // Panic остается зафиксированным до безопасного выхода из точки.
-                if (citizenState.ValueRO.Value == CitizenState.Panic)
-                {
-                    Entity target = perceptionData.HasThreat != 0
-                        ? perceptionData.Threat
-                        : perceptionData.AttackingZombie;
+                bool isVictim = perceptionData.IsAttackVictim != 0;
+                Entity perceivedTarget = hasThreat ? perceptionData.Threat : attacker;
+                bool inPanic = emotion == CitizenState.Panic;
+                bool terrified = emotion == CitizenState.Terrified;
+                bool canFlee = navigationLookup.HasComponent(entity) && timers.HasComponent(entity) &&
+                    transformLookup.HasComponent(entity) &&
+                    movements.TryGetComponent(entity, out var movement) && movement.RunSpeed > 0f;
+                bool expired = (inPanic || terrified) && timers.TryGetComponent(entity, out var timer) &&
+                    timer.RemainingTime <= 0f;
 
-                    if (!navigationLookup.HasComponent(entity))
-                    {
-                        currentDecision.Action = target != Entity.Null &&
-                                                 transformLookup.HasComponent(target)
-                            ? AgentAction.Observe
-                            : AgentAction.None;
-                        if (currentDecision.Action == AgentAction.None)
-                            target = Entity.Null;
-                    }
-                    else
-                    {
-                        currentDecision.Action = AgentAction.Panic;
-                    }
+                var previous = currentDecision.Reactions;
+                var reactions = ReactionFlags.None;
+                if (isVictim) reactions |= ReactionFlags.Victim;
+                if (witnessedAttack) reactions |= ReactionFlags.Witness;
+                if (terrified && expired) reactions |= ReactionFlags.TerrifiedExpired;
+                if (!canFlee) reactions |= ReactionFlags.EscapeUnavailable;
 
-                    currentDecision.Target = target;
-                    currentDecision.Cooldown = 0f;
-                    continue;
-                }
-
-                if (currentDecision.Action == AgentAction.Attack)
-                {
-                    currentDecision.Action =
-                        currentDecision.PanicScore >= currentDecision.ObserveScore
-                            ? AgentAction.Panic
-                            : AgentAction.Observe;
-                    currentDecision.Cooldown = 0f;
-                }
-
-                Entity perceivedTarget = perceptionData.HasThreat != 0
-                    ? perceptionData.Threat
-                    : perceptionData.AttackingZombie;
-                if (currentDecision.Action == AgentAction.Observe &&
-                    (perceivedTarget == Entity.Null ||
-                     !transformLookup.HasComponent(perceivedTarget)))
-                {
-                    currentDecision.Action = AgentAction.None;
-                    currentDecision.Target = Entity.Null;
-                    currentDecision.Cooldown = 0f;
-                    currentDecision.PanicScore = 0f;
-                    currentDecision.AttackScore = 0f;
-                    currentDecision.ObserveScore = 0f;
-                    continue;
-                }
-
-                // Жертва и свидетель должны реагировать немедленно.
-                bool urgentReaction = isVictim || witnessedAttack ||
-                    (citizenState.ValueRO.Value == CitizenState.Recovering &&
-                     hasThreat);
-                
+                bool changedTarget = perceivedTarget != currentDecision.Target;
+                bool urgent = changedTarget || (reactions & ~previous) != 0 ||
+                    (inPanic && expired) ||
+                    (canFlee && (previous & ReactionFlags.EscapeUnavailable) != 0);
+                currentDecision.Reactions = reactions;
                 currentDecision.Cooldown -= deltaTime;
+                if (!urgent && currentDecision.Cooldown > 0f)
+                    continue;
 
-                if (currentDecision.Cooldown > 0f &&
-                    !urgentReaction)
+                if (inPanic || terrified)
                 {
+                    // Keep the target even when escape is unavailable so a persistent
+                    // threat does not look like a new arrival on every update.
+                    currentDecision.Target = perceivedTarget;
+                    currentDecision.Action = canFlee ? AgentAction.Panic : AgentAction.None;
+                    currentDecision.Cooldown = config.DecisionCooldown;
+                    if (inPanic && changedTarget)
+                        currentDecision.Reactions |= ReactionFlags.RedirectPanic;
                     continue;
                 }
 
@@ -264,17 +227,8 @@ namespace Systems
                         : AgentAction.Observe;
                 }
 
-                if (selectedAction == AgentAction.Panic &&
-                    !navigationLookup.HasComponent(entity))
-                {
-                    Entity target = perceptionData.HasThreat != 0
-                        ? perceptionData.Threat
-                        : perceptionData.AttackingZombie;
-                    selectedAction = target != Entity.Null &&
-                                     transformLookup.HasComponent(target)
-                        ? AgentAction.Observe
-                        : AgentAction.None;
-                }
+                if (selectedAction == AgentAction.Panic && !canFlee)
+                    selectedAction = AgentAction.Observe;
 
                 // Сохраняем решение.
                 currentDecision.Action = selectedAction;

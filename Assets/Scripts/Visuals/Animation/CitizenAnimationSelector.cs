@@ -18,7 +18,7 @@ namespace Visuals.Animation
                 // для неё позже предусмотрим отдельную анимационную логику.
                 CitizenState.Dead => CitizenAnimationState.Idle,
                 
-                CitizenState.Recovering => CitizenAnimationState.Idle,
+                CitizenState.Terrified => CitizenAnimationState.Terrified,
                 
                 _ => CitizenAnimationState.Idle
             };

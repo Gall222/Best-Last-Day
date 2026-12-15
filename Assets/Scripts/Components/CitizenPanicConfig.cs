@@ -6,6 +6,9 @@ namespace Components
     {
         public float PanicDistance;
         public float TargetReachedDistance;
-        public float RecoveryDuration;
+        public float PanicDurationMin;
+        public float PanicDurationMax;
+        public float TerrifiedDurationMin;
+        public float TerrifiedDurationMax;
     }
 }
