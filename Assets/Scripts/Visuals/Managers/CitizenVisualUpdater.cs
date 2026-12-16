@@ -17,13 +17,15 @@ namespace Visuals.Managers
         public void Update(
             CitizenVisualInstance visual,
             CitizenState state,
-            KnockdownTarget bodyState)
+            KnockdownTarget bodyState,
+            bool showTerrified)
         {
             _animationController.UpdateAnimation(
                 visual,
                 state,
                 bodyState.State,
-                bodyState.LyingPose);
+                bodyState.LyingPose,
+                showTerrified);
         }
     }
 }

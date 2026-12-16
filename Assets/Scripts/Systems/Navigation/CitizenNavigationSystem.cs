@@ -37,6 +37,9 @@ namespace Systems.Navigation
         public void OnUpdate(ref SystemState state)
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
+            var routes = SystemAPI.GetComponentLookup<CitizenPanicNavigation>(true);
+            var panicPoints = SystemAPI.GetComponentLookup<PanicPoint>(true);
+            SystemAPI.TryGetSingleton<CitizenPanicConfig>(out var panicConfig);
 
             // Один раз за кадр получаем физический мир для проверки препятствий.
             var obstacleProbe = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(
@@ -81,18 +84,41 @@ namespace Systems.Navigation
                          movement,
                          navigation,
                          citizenState,
-                         knockdownTarget
+                         knockdownTarget,
+                         obstacles,
+                         progress,
+                         entity
                          ) in SystemAPI.Query<
                          RefRW<LocalTransform>,
                          RefRO<CitizenMovement>,
                          RefRW<CitizenNavigation>,
                          RefRO<CitizenStateComponent>,
-                         RefRO<KnockdownTarget>>())
+                         RefRO<KnockdownTarget>,
+                         RefRW<CitizenObstacleAvoidance>,
+                         RefRW<CitizenPanicProgress>>().WithEntityAccess())
             {
                 CitizenState currentState = citizenState.ValueRO.Value;
                 
+                ref var local = ref obstacles.ValueRW;
+                ref var sample = ref progress.ValueRW;
+                if (currentState != CitizenState.Panic)
+                {
+                    sample = default;
+                    local = default;
+                }
                 if (knockdownTarget.ValueRO.State != BodyState.Standing)
+                {
+                    if (currentState == CitizenState.Panic)
+                    {
+                        sample.ResetRoute(sample.Revision);
+                        sample.MovingTime = 0f;
+                        if (local.Phase == ObstacleAvoidancePhase.Escaping)
+                            local.ResetDirection();
+                        local.CheckRemaining = -1f;
+                        local.ClearChecks = 0;
+                    }
                     continue;
+                }
                 
                 if (currentState != CitizenState.Walking &&
                     currentState != CitizenState.Panic)
@@ -135,15 +161,37 @@ namespace Systems.Navigation
                     grid
                 );
 
-                CitizenMovementController.Move(
+                CitizenPanicNavigation route = default;
+                if (currentState == CitizenState.Panic && routes.TryGetComponent(entity, out route) &&
+                    sample.Revision != route.Revision)
+                {
+                    sample.ResetRoute(route.Revision);
+                    if (route.ResetAvoidance != 0)
+                        local.ResetDirection();
+                }
+
+                CitizenStepResult step = CitizenMovementController.Move(
                     ref transform.ValueRW,
                     movement.ValueRO,
                     currentState,
                     targetPosition,
                     avoidance,
                     deltaTime,
-                    obstacleProbe
+                    route,
+                    ref local,
+                    (uint)entity.Index,
+                    panicConfig,
+                    obstacleProbe,
+                    sample.StationaryTime
                 );
+                if (currentState == CitizenState.Panic && route.Phase != PanicRoutePhase.None)
+                {
+                    PanicProgressEvaluator.Observe(ref sample, step, currentPosition.xz,
+                        transform.ValueRO.Position.xz, deltaTime, movement.ValueRO.RunSpeed, (uint)entity.Index,
+                        local.Phase, route, panicConfig, panicPoints);
+                    if (sample.StationaryTime == 0f && step.Actual > 0f)
+                        ObstacleEscapeCalculator.ConfirmProgress(ref local, transform.ValueRO.Position.xz);
+                }
             }
         }
     }

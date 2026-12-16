@@ -17,5 +17,14 @@ namespace Components
         public int MaxEntryCandidates;
         public float EntryLookAheadDistance;
         public float MinSegmentProgress;
+        public float LookAheadTime;
+        public float PanicMaxTurnRadiansPerSecond;
+        public ObstacleAvoidanceSettings Obstacles;
+        public float ProgressCheckInterval;
+        public float BlockedDuration;
+        public float MinProgressSpeedRatio;
+        public float FailedConnectionRetryDelay;
+        public float PanicStationaryAnimationDelay;
+        public float PanicMovementResumeDelay;
     }
 }

@@ -1663,7 +1663,7 @@ MonoBehaviour:
   arrivalRadius: 5
   connections:
   - target: {fileID: 1035867856}
-    width: 10
+    width: 19
     costMultiplier: 1
     enabled: 1
   - target: {fileID: 50269880}

@@ -59,7 +59,9 @@ namespace Visuals.Managers
                 _citizenVisualUpdater.Update(
                     visual,
                     state.Value,
-                    bodyState);
+                    bodyState,
+                    state.Value == CitizenState.Panic && entityManager.HasComponent<CitizenPanicProgress>(entity) &&
+                    entityManager.GetComponentData<CitizenPanicProgress>(entity).ShowTerrified != 0);
             }
 
             _knockdownReporter.Update(

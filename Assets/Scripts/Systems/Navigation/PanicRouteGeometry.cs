@@ -36,27 +36,74 @@ namespace Systems.Navigation
             geometry._length = length;
             geometry._halfWidth = halfWidth;
             geometry.Direction = delta / length;
-            float2 relative = position.xz - start.xz;
-            geometry._progress = math.dot(relative, geometry.Direction);
-            geometry._lateral = math.dot(relative, geometry.Side);
+            geometry.Project(position);
             return true;
         }
 
+        private void Project(float3 position)
+        {
+            float2 relative = position.xz - _start.xz;
+            _progress = math.dot(relative, Direction);
+            _lateral = math.dot(relative, Side);
+        }
+
+        public float3 ApproachFrom(float3 position, float preference)
+        {
+            var leg = this;
+            leg.Project(position);
+            return leg.PointAt(_length, preference, _halfWidth);
+        }
+
         public bool PassedEntry(float3 position, float3 entry) =>
-            math.abs(_lateral) <= _halfWidth &&
             math.dot(position.xz - entry.xz, Direction) >= 0f;
+
+        public float OffsetOf(float3 point) => math.dot(point.xz - _start.xz, Side);
+
+        // Reserve the first half of short segments for actual travel, even with overlapping radii.
+        public float Window(float distance) => math.min(distance, _length * 0.5f);
+
+        public bool OnExit(float2 facing, float minimumProgress) =>
+            _progress >= Window(minimumProgress) && math.dot(facing, Direction) >= 1f / math.SQRT2;
+
+        public float3 Guide(float3 position, float ahead, float offset)
+        {
+            // Guide by direction even if the projection has already passed a short leg's end.
+            float travel = Window(ahead);
+            float limit = travel * MaxLateralSlope;
+            float correction = math.clamp(offset - _lateral, -limit, limit);
+            float3 goal = position;
+            goal.xz += Direction * travel + Side * correction;
+            goal.y = math.lerp(_start.y, _end.y, math.saturate((_progress + travel) / _length));
+            return goal;
+        }
+
+        public float3 Follow(float3 position, float ahead, float preference) =>
+            Guide(position, ahead, preference * _halfWidth);
 
         public float3 Target(float preference, float ahead)
         {
             float along = math.min(_length, math.max(0f, _progress) + ahead);
-            float change = MaxLateralSlope * (along - _progress);
-            float desired = preference * _halfWidth;
+            return PointAt(along, preference, _halfWidth);
+        }
+
+        private float3 PointAt(float along, float preference, float widthLimit)
+        {
+            float change = MaxLateralSlope * math.max(0f, along - _progress);
+            float desired = preference * widthLimit;
             float offset = _lateral + math.clamp(desired - _lateral, -change, change);
-            // Outside the corridor, join at the near boundary before drifting across.
-            offset = math.clamp(offset, -_halfWidth, _halfWidth);
+            offset = math.clamp(offset, -widthLimit, widthLimit);
             float3 target = math.lerp(_start, _end, along / _length);
             target.xz += Side * offset;
             return target;
+        }
+
+
+        public static float DistanceToLeg(float2 point, float2 start, float2 end)
+        {
+            float2 leg = end - start;
+            float lengthSq = math.lengthsq(leg);
+            float t = lengthSq > 0f ? math.saturate(math.dot(point - start, leg) / lengthSq) : 0f;
+            return math.distance(point, start + leg * t);
         }
 
         public bool TryEntry(float preference, in CitizenPanicConfig config, out float3 entry)

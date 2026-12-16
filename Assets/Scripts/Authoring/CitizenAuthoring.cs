@@ -136,6 +136,8 @@ namespace Authoring
 
                     var navigationRandom = Random.CreateFromIndex((uint)(entity.Index + 1));
                     AddComponent(entity, CitizenPanicNavigation.Create(ref navigationRandom));
+                    AddComponent<CitizenObstacleAvoidance>(entity);
+                    AddComponent<CitizenPanicProgress>(entity);
                     AddComponent(entity, new CitizenNavigation
                     {
                         CurrentPoint = startPoint,

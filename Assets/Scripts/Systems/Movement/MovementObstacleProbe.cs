@@ -5,7 +5,7 @@ namespace Systems.Movement
 {
     // Проверяет шаг персонажа объёмным cast-ом капсулы по статичному окружению.
     // Капсула строится от ступней: LocalTransform.Position соответствует корню модели.
-    public readonly struct MovementObstacleProbe
+    public readonly partial struct MovementObstacleProbe
     {
         // Радиус капсулы персонажа.
         public const float Radius = 0.3f;
@@ -30,12 +30,60 @@ namespace Systems.Movement
             _enabled = true;
         }
 
+        private static void Capsule(float3 position, out float3 bottom, out float3 top)
+        {
+            bottom = position + math.up() * (Radius + GroundClearance);
+            top = position + math.up() * (Height - Radius);
+        }
+
+        private struct StaticCollector : ICollector<ColliderCastHit>
+        {
+            public int FirstStatic;
+            public ClosestHitCollector<ColliderCastHit> Closest;
+            public bool EarlyOutOnFirstHit => false;
+            public float MaxFraction => Closest.MaxFraction;
+            public int NumHits => Closest.NumHits;
+
+            // Dynamic hits must never shorten the remaining search distance.
+            public bool AddHit(ColliderCastHit hit) =>
+                hit.RigidBodyIndex >= FirstStatic && hit.Fraction <= MaxFraction && Closest.AddHit(hit);
+        }
+
+        // Direction is a unit vector in XZ. Ignore dynamic bodies only for prediction.
+        public bool TryProbe(float3 position, float2 direction, float distance,
+            out float freeDistance, out float2 normal)
+        {
+            freeDistance = distance;
+            normal = default;
+            if (!_enabled || distance <= 0f)
+                return false;
+
+            Capsule(position, out var bottom, out var top);
+            var collector = new StaticCollector
+            {
+                FirstStatic = _collisionWorld.NumDynamicBodies,
+                Closest = new ClosestHitCollector<ColliderCastHit>(1f)
+            };
+            if (!_collisionWorld.CapsuleCastCustom(bottom, top, Radius,
+                    new float3(direction.x, 0f, direction.y), distance, ref collector,
+                    CollisionFilter.Default, QueryInteraction.IgnoreTriggers))
+                return false;
+
+            var hit = collector.Closest.ClosestHit;
+            freeDistance = math.max(0f, hit.Fraction * distance - ContactSkin);
+            normal = hit.SurfaceNormal.xz;
+            return true;
+        }
+
         // Возвращает допустимую длину шага, не пересекающую окружение.
         public float LimitStep(
             float3 position,
             float3 direction,
-            float step)
+            float step) => LimitStep(position, direction, step, out _);
+
+        internal float LimitStep(float3 position, float3 direction, float step, out ColliderCastHit hit)
         {
+            hit = default;
             if (!_enabled || step <= 0f)
                 return step;
 
@@ -47,12 +95,7 @@ namespace Systems.Movement
             float3 normalizedDirection =
                 direction * math.rsqrt(directionLengthSq);
 
-            // Нижняя точка капсулы чуть выше ступней, верхняя — на уровне головы.
-            float3 point1 = position +
-                            math.up() * (Radius + GroundClearance);
-
-            float3 point2 = position +
-                            math.up() * (Height - Radius);
+            Capsule(position, out float3 point1, out float3 point2);
 
             if (!_collisionWorld.CapsuleCast(
                     point1,
@@ -60,7 +103,7 @@ namespace Systems.Movement
                     Radius,
                     normalizedDirection,
                     step,
-                    out ColliderCastHit hit,
+                    out hit,
                     CollisionFilter.Default,
                     QueryInteraction.IgnoreTriggers))
             {

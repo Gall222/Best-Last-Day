@@ -23,3 +23,17 @@ MonoBehaviour:
   maxEntryCandidates: 3
   entryLookAheadDistance: 2
   minSegmentProgress: 0.5
+  lookAheadTime: 1
+  panicMaxTurnSpeed: 150
+  obstacleLookAheadTime: 1
+  minObstacleProbeDistance: 2
+  obstacleAvoidanceAngleStep: 30
+  obstacleAvoidanceMaxAngle: 90
+  obstacleCheckInterval: 0.15
+  obstacleSideHoldTime: 0.5
+  progressCheckInterval: 0.5
+  blockedDuration: 2
+  minProgressSpeedRatio: 0.15
+  failedConnectionRetryDelay: 10
+  panicStationaryAnimationDelay: 0.75
+  panicMovementResumeDelay: 0.15

@@ -27,7 +27,8 @@ namespace Visuals.Animation
         public CitizenAnimationState GetAnimationState(
             CitizenState citizenState,
             BodyState bodyState,
-            LyingPose lyingPose)
+            LyingPose lyingPose,
+            bool showTerrified = false)
         {
             switch (bodyState)
             {
@@ -46,7 +47,9 @@ namespace Visuals.Animation
 
                 case BodyState.Standing:
                 default:
-                    return GetAnimationState(citizenState);
+                    return showTerrified && citizenState == CitizenState.Panic
+                        ? CitizenAnimationState.Terrified
+                        : GetAnimationState(citizenState);
             }
         }
         

@@ -77,6 +77,8 @@ namespace Systems
                     ecb.RemoveComponent<CitizenNavigation>(entity);
                 if (panicRoutes.HasComponent(entity))
                     ecb.RemoveComponent<CitizenPanicNavigation>(entity);
+                ecb.RemoveComponent<CitizenObstacleAvoidance>(entity);
+                ecb.RemoveComponent<CitizenPanicProgress>(entity);
             }
 
             ecb.Playback(state.EntityManager);

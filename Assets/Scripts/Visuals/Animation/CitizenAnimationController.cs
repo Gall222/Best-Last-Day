@@ -20,7 +20,8 @@ namespace Visuals.Animation
             CitizenVisualInstance visual,
             CitizenState citizenState,
             BodyState bodyState,
-            LyingPose lyingPose)
+            LyingPose lyingPose,
+            bool showTerrified)
         {
             if (visual == null || visual.Animator == null)
                 return;
@@ -29,7 +30,8 @@ namespace Visuals.Animation
                 _selector.GetAnimationState(
                     citizenState,
                     bodyState,
-                    lyingPose
+                    lyingPose,
+                    showTerrified
                 );
 
             _animatorDriver.Play(visual, animationState);
