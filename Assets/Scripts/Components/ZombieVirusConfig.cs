@@ -21,6 +21,16 @@ namespace Components
         
         public float ZombieSpeed;
         public ZombieMovementConfig Movement;
+
+        public const float DefaultMemory = 15f;
+        public const float DefaultArrival = 0.5f;
+        public const float DefaultSearch = 3f;
+        public float TargetMemoryDuration;
+        public float LastKnownPositionArrivalDistance;
+        public float SearchDuration;
+        public float ArrivalDistance => LastKnownPositionArrivalDistance > 0f
+            ? LastKnownPositionArrivalDistance : DefaultArrival;
+
         public float ZombieAttackRange;
         public float ZombieAttackCooldown;
     }

@@ -46,6 +46,11 @@ namespace Authoring
         [SerializeField, Min(1f)] private float blockedDuration = ZombieMovementConfig.DefaultBlockedDuration;
         [SerializeField, Min(1f)] private float targetExclusionDuration = ZombieMovementConfig.DefaultExclusion;
 
+        [Header("Target memory and search")]
+        [SerializeField, Min(0.01f)] private float targetMemoryDuration = ZombieVirusConfig.DefaultMemory;
+        [SerializeField, Min(0.01f)] private float lastKnownPositionArrivalDistance = ZombieVirusConfig.DefaultArrival;
+        [SerializeField, Min(0.01f)] private float searchDuration = ZombieVirusConfig.DefaultSearch;
+
         private class Baker : Baker<ZombieVirusAuthoring>
         {
             public override void Bake(ZombieVirusAuthoring authoring)
@@ -61,6 +66,9 @@ namespace Authoring
                     AttackStopDistanceMultiplier =
                         authoring.attackStopDistanceMultiplier,
                     ZombieSpeed = authoring.zombieSpeed,
+                    TargetMemoryDuration = authoring.targetMemoryDuration,
+                    LastKnownPositionArrivalDistance = authoring.lastKnownPositionArrivalDistance,
+                    SearchDuration = authoring.searchDuration,
                     Movement = ZombieMovementConfig.Create(authoring.maxTurnDegreesPerSecond,
                         Mathf.Min(authoring.avoidanceRadius, Systems.Navigation.NeighborSpatialGrid.CellSize),
                         authoring.avoidanceStrength, authoring.minPredictionDistance,

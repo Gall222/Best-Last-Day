@@ -22,6 +22,10 @@ namespace Systems.Zombie
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
 
+            var sight = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics)
+                ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true))
+                : default;
+
             foreach (var (attack, target, transform, knockdown, entity)
                      in SystemAPI.Query<
                              RefRW<ZombieAttack>,
@@ -49,7 +53,7 @@ namespace Systems.Zombie
                 if (attackData.HitPending != 0)
                     continue;
 
-                if (attackData.CooldownRemaining > 0f)
+                if (attackData.CooldownRemaining > 0f || target.ValueRO.PursuitSuspended != 0)
                     continue;
 
                 Entity targetEntity = target.ValueRO.Target;
@@ -87,7 +91,7 @@ namespace Systems.Zombie
                 float dot = math.dot(forward, directionToTarget);
 
                 // Ждём, пока зомби повернётся достаточно близко к цели.
-                if (dot < 0.95f)
+                if (dot < 0.95f || !sight.Visible(transform.ValueRO.Position, transformLookup[targetEntity].Position))
                     continue;
                 
                 // Запускаем анимацию обычной атаки верхней частью тела.

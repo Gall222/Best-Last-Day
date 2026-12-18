@@ -10,166 +10,133 @@ namespace Systems
     [UpdateAfter(typeof(Systems.Zombie.ZombieAttackSystem))]
     public partial struct AgentPerceptionSystem : ISystem
     {
-        private EntityQuery _zombieQuery;
-        
-        public void OnCreate(ref SystemState state)
+        private const int SightGroups = 4;
+        private int _group;
+
+        private struct Incident
         {
-            _zombieQuery = state.GetEntityQuery(
-                ComponentType.ReadOnly<ZombieTag>(),
-                ComponentType.ReadOnly<LocalTransform>()
-            );
+            public Entity Attacker;
+            public float3 Origin;
+            public float3 VictimPosition;
         }
 
         public void OnUpdate(ref SystemState state)
         {
-            using var zombies = _zombieQuery.ToEntityArray(Allocator.Temp);
-            //Debug.Log($"[Perception] Zombies found: {zombies.Length}");
-            
-            var transformLookup =
-                SystemAPI.GetComponentLookup<LocalTransform>(true);
-            var zombieLookup =
-                SystemAPI.GetComponentLookup<ZombieTag>(true);
-            var attackLookup =
-                SystemAPI.GetComponentLookup<ZombieAttack>(true);
-            var targetLookup =
-                SystemAPI.GetComponentLookup<ZombieTarget>(true);
-            
-            if (!SystemAPI.TryGetSingleton<AgentPerceptionConfig>(
-                    out var config))
-            {
+            if (!SystemAPI.TryGetSingleton<AgentPerceptionConfig>(out var config))
                 return;
-            }
-            
-            float detectionRadiusSq =
-                config.DetectionRadius * config.DetectionRadius;
-            float forgetThreatRadiusSq =
-                config.ForgetThreatRadius * config.ForgetThreatRadius;
-            float witnessAttackRadius = math.max(
-                config.WitnessAttackRadius,
-                config.DetectionRadius
-            );
-            float witnessAttackRadiusSq =
-                witnessAttackRadius * witnessAttackRadius;
 
-            foreach (var (perception, transform, citizenEntity) in
-                     SystemAPI.Query<
-                             RefRW<AgentPerception>,
-                             RefRO<LocalTransform>>()
-                         .WithAll<Citizen>()
-                         .WithNone<ZombieTag>()
-                         .WithEntityAccess())
+            var sight = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics)
+                ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true))
+                : default;
+            var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
+            var attacks = SystemAPI.GetComponentLookup<ZombieAttack>(true);
+            var targets = SystemAPI.GetComponentLookup<ZombieTarget>(true);
+            var states = SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
+            float radius = math.max(config.DetectionRadius, config.ForgetThreatRadius);
+            float witnessRadius = math.max(config.WitnessAttackRadius, config.DetectionRadius);
+            float cellSize = math.max(Navigation.NeighborSpatialGrid.CellSize, radius);
+            float incidentCellSize = math.max(Navigation.NeighborSpatialGrid.CellSize, witnessRadius);
+
+            using var threats = new NativeParallelMultiHashMap<int2, Navigation.NeighborGridEntry>(1, Allocator.Temp);
+            using var incidents = new NativeParallelMultiHashMap<int2, Incident>(1, Allocator.Temp);
+            using var victims = new NativeHashMap<Entity, Entity>(1, Allocator.Temp);
+            foreach (var (transform, zombie) in SystemAPI.Query<RefRO<LocalTransform>>()
+                         .WithAll<ZombieTag>().WithEntityAccess())
             {
-                float3 citizenPosition = transform.ValueRO.Position;
-                int nearbyZombieCount = 0;
-                byte witnessedAttack = 0;
-                byte isAttackVictim = 0;
-                Entity attackingZombie = Entity.Null;
-                Entity nearestThreat = Entity.Null;
-                float nearestDistanceSq = detectionRadiusSq;
+                var origin = transform.ValueRO.Position;
+                threats.Add(Navigation.NeighborSpatialGrid.GetCell(origin.xz, cellSize),
+                    new Navigation.NeighborGridEntry { Entity = zombie, Position = origin });
 
-                // Сначала проверяем, не находится ли прежняя угроза
-                // всё ещё в радиусе сохранения.
-                Entity previousThreat = perception.ValueRO.Threat;
+                if (!attacks.TryGetComponent(zombie, out var attack) || attack.State == ZombieAttackState.None ||
+                    !targets.TryGetComponent(zombie, out var target) ||
+                    !positions.TryGetComponent(target.Target, out var victim))
+                    continue;
 
-                if (previousThreat != Entity.Null &&
-                    zombieLookup.HasComponent(previousThreat) &&
-                    transformLookup.HasComponent(previousThreat))
-                {
-                    float distanceSq = math.distancesq(
-                        citizenPosition,
-                        transformLookup[previousThreat].Position
-                    );
-
-                    if (distanceSq <= forgetThreatRadiusSq)
-                    {
-                        nearestThreat = previousThreat;
-                        nearestDistanceSq = distanceSq;
-                    }
-                }
-
-                // Всегда проверяем всех зомби:
-                // угрозу, количество зомби и активные нападения.
-                for (int i = 0; i < zombies.Length; i++)
-                {
-                    Entity zombie = zombies[i];
-                    float3 zombiePosition = transformLookup[zombie].Position;
-
-                    float distanceSq = math.distancesq(
-                        citizenPosition,
-                        zombiePosition
-                    );
-
-                    // Считаем зомби в радиусе обнаружения.
-                    if (distanceSq <= detectionRadiusSq)
-                        nearbyZombieCount++;
-
-                    // Only a detected, closer zombie can displace a remembered threat.
-                    if (distanceSq <= detectionRadiusSq &&
-                        (nearestThreat == Entity.Null || distanceSq < nearestDistanceSq))
-                    {
-                        nearestDistanceSq = distanceSq;
-                        nearestThreat = zombie;
-                    }
-
-                    // Проверяем активное нападение.
-                    if (attackLookup.HasComponent(zombie) &&
-                        targetLookup.HasComponent(zombie))
-                    {
-                        ZombieAttack attack = attackLookup[zombie];
-                        Entity victim = targetLookup[zombie].Target;
-
-                        bool isAttacking =
-                            attack.State == ZombieAttackState.Starting ||
-                            attack.State == ZombieAttackState.Attacking;
-
-                        if (isAttacking &&
-                            victim != Entity.Null &&
-                            transformLookup.HasComponent(victim))
-                        {
-                            // Если нападают непосредственно на этого жителя.
-                            if (victim == citizenEntity)
-                            {
-                                isAttackVictim = 1;
-                            }
-                            
-                            float distanceToVictimSq = math.distancesq(
-                                citizenPosition,
-                                transformLookup[victim].Position
-                            );
-
-                            if (victim == citizenEntity ||
-                                nearestThreat == zombie ||
-                                distanceToVictimSq <= witnessAttackRadiusSq)
-                            {
-                                witnessedAttack = 1;
-
-                                if (attackingZombie == Entity.Null)
-                                {
-                                    attackingZombie = zombie;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                perception.ValueRW.Threat = nearestThreat;
-
-                if (nearestThreat != Entity.Null)
-                {
-                    perception.ValueRW.HasThreat = 1;
-                    perception.ValueRW.ThreatDistance =
-                        math.sqrt(nearestDistanceSq);
-                }
-                else
-                {
-                    perception.ValueRW.HasThreat = 0;
-                    perception.ValueRW.ThreatDistance = float.MaxValue;
-                }
-                perception.ValueRW.NearbyZombieCount = nearbyZombieCount;
-                perception.ValueRW.WitnessedAttack = witnessedAttack;
-                perception.ValueRW.IsAttackVictim = isAttackVictim;
-                perception.ValueRW.AttackingZombie = attackingZombie;
+                victims.TryAdd(target.Target, zombie);
+                incidents.Add(Navigation.NeighborSpatialGrid.GetCell(victim.Position.xz, incidentCellSize),
+                    new Incident { Attacker = zombie, Origin = origin, VictimPosition = victim.Position });
             }
+
+            _group = (_group + 1) % SightGroups;
+            foreach (var (perception, transform, citizen) in SystemAPI.Query<RefRW<AgentPerception>, RefRO<LocalTransform>>()
+                         .WithAll<Citizen>().WithNone<ZombieTag>().WithEntityAccess())
+            {
+                if (states.TryGetComponent(citizen, out var status) && status.Value == CitizenState.Dead)
+                    continue;
+
+                ref var data = ref perception.ValueRW;
+                bool direct = victims.TryGetValue(citizen, out var attacker);
+                // Direct attacks and their end bypass the staggered visual scan.
+                if (data.SightInitialized != 0 && citizen.Index % SightGroups != _group &&
+                    direct == (data.IsAttackVictim != 0))
+                {
+                    if (direct)
+                        data.AttackingZombie = attacker;
+                    continue;
+                }
+
+                data.SightInitialized = 1;
+                var position = transform.ValueRO.Position;
+                ScanThreats(ref data, position, cellSize, config, threats, sight);
+                data.IsAttackVictim = (byte)(direct ? 1 : 0);
+                data.AttackingZombie = direct ? attacker : FindIncident(position, incidentCellSize,
+                    witnessRadius * witnessRadius, incidents, sight);
+                data.WitnessedAttack = (byte)(data.AttackingZombie != Entity.Null ? 1 : 0);
+            }
+        }
+
+        private static void ScanThreats(ref AgentPerception data, float3 position, float cellSize,
+            in AgentPerceptionConfig config, in NativeParallelMultiHashMap<int2, Navigation.NeighborGridEntry> grid,
+            in LineOfSight sight)
+        {
+            var center = Navigation.NeighborSpatialGrid.GetCell(position.xz, cellSize);
+            float detectSq = config.DetectionRadius * config.DetectionRadius;
+            float retainSq = config.ForgetThreatRadius * config.ForgetThreatRadius;
+            float nearestSq = float.MaxValue;
+            Entity nearest = Entity.Null;
+            data.NearbyZombieCount = 0;
+            for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+            {
+                foreach (var entry in grid.GetValuesForKey(center + new int2(x, z)))
+                {
+                    float distanceSq = math.distancesq(position, entry.Position);
+                    if (distanceSq > detectSq && (entry.Entity != data.Threat || distanceSq > retainSq))
+                        continue;
+                    if (!sight.Visible(position, entry.Position))
+                        continue;
+
+                    if (distanceSq <= detectSq)
+                        data.NearbyZombieCount++;
+                    if (distanceSq < nearestSq || (distanceSq == nearestSq && entry.Entity == data.Threat))
+                    {
+                        nearestSq = distanceSq;
+                        nearest = entry.Entity;
+                    }
+                }
+            }
+
+            data.Threat = nearest;
+            data.HasThreat = (byte)(nearest != Entity.Null ? 1 : 0);
+            data.ThreatDistance = nearest == Entity.Null ? float.MaxValue : math.sqrt(nearestSq);
+        }
+
+        private static Entity FindIncident(float3 position, float cellSize, float rangeSq,
+            in NativeParallelMultiHashMap<int2, Incident> grid, in LineOfSight sight)
+        {
+            if (grid.IsEmpty)
+                return Entity.Null;
+
+            var center = Navigation.NeighborSpatialGrid.GetCell(position.xz, cellSize);
+            for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+            {
+                foreach (var incident in grid.GetValuesForKey(center + new int2(x, z)))
+                    if (math.distancesq(position, incident.VictimPosition) <= rangeSq &&
+                        sight.Visible(position, incident.Origin) && sight.Visible(position, incident.VictimPosition))
+                        return incident.Attacker;
+            }
+            return Entity.Null;
         }
     }
 }

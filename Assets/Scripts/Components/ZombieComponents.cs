@@ -1,4 +1,5 @@
 ﻿using Unity.Entities;
+using Unity.Mathematics;
 
 namespace Components
 {
@@ -22,6 +23,12 @@ namespace Components
     public struct ZombieTarget : IComponentData
     {
         public Entity Target;
+        public byte PursuitSuspended;
+        public float3 LastKnownPosition;
+        public float MemoryRemaining;
+        public float SearchRemaining;
+
+        public bool HasMemory => MemoryRemaining > 0f;
     }
 
     [InternalBufferCapacity(1)]
@@ -46,6 +53,8 @@ namespace Components
         public Entity HitTarget;
         public Entity KnockdownVictim;
         public float HitDistanceSq;
+        public float3 HitOrigin;
+        public float2 HitOffset;
     }
 
     public struct ZombieHealth : IComponentData

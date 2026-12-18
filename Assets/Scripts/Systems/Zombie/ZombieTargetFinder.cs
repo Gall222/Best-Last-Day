@@ -15,6 +15,7 @@ namespace Systems.Zombie
             in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid,
             ref ComponentLookup<CitizenHealth> healthLookup,
             ref ComponentLookup<CitizenStateComponent> stateLookup,
+            in LineOfSight sight,
             in DynamicBuffer<ZombieTargetExclusion> exclusions)
         {
             if (searchRadius <= 0f)
@@ -63,7 +64,8 @@ namespace Systems.Zombie
                             entry.Position.xz
                         );
 
-                        if (distanceSq >= nearestDistanceSq || IsExcluded(candidate, exclusions))
+                        if (distanceSq >= nearestDistanceSq || IsExcluded(candidate, exclusions) ||
+                            !sight.Visible(position, entry.Position))
                             continue;
 
                         nearestDistanceSq = distanceSq;

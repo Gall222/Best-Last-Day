@@ -15,7 +15,7 @@ namespace Systems.Navigation
     {
         public const float CellSize = 1.5f;
 
-        public static int2 GetCell(float2 position) => (int2)math.floor(position / CellSize);
+        public static int2 GetCell(float2 position, float cellSize = CellSize) => (int2)math.floor(position / cellSize);
 
         public static void Add(ref NativeParallelMultiHashMap<int2, NeighborGridEntry> grid,
             Entity entity, float3 position, bool useTangent)

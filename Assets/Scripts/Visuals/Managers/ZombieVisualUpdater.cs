@@ -125,6 +125,8 @@ namespace Visuals.Managers
                                 .Position;
 
                             attack.HitTarget = targetEntity;
+                            attack.HitOrigin = zombiePosition;
+                            attack.HitOffset = targetPosition.xz - zombiePosition.xz;
                             attack.HitDistanceSq = math.distancesq(
                                 zombiePosition.xz,
                                 targetPosition.xz

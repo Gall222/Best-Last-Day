@@ -38,11 +38,135 @@ namespace Systems.Zombie
         {
             double currentTime = SystemAPI.Time.ElapsedTime;
 
-            if (currentTime < _nextSearchTime)
+            bool scan = currentTime >= _nextSearchTime;
+            var stateLookup = SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
+            NativeParallelMultiHashMap<int2, NeighborGridEntry> grid = default;
+            if (scan)
+            {
+                _nextSearchTime = currentTime + SearchInterval;
+                grid = BuildGrid(ref state, stateLookup);
+            }
+
+            float dt = SystemAPI.Time.DeltaTime;
+            var healthLookup =
+                SystemAPI.GetComponentLookup<CitizenHealth>(true);
+
+            var sight = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics)
+                ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true))
+                : default;
+            var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
+            float exclusionDuration = SystemAPI.TryGetSingleton<ZombieVirusConfig>(out var config) &&
+                config.Movement.ExclusionDuration > 0f
+                ? config.Movement.ExclusionDuration : ZombieMovementConfig.DefaultExclusion;
+
+            foreach (var (target, transform, attack, body, local, progress, excluded) in
+                     SystemAPI.Query<RefRW<ZombieTarget>, RefRO<LocalTransform>, RefRO<ZombieAttack>,
+                         RefRO<KnockdownTarget>, RefRO<LocalObstacleAvoidance>, RefRO<MovementProgress>,
+                         DynamicBuffer<ZombieTargetExclusion>>()
+                         .WithAll<ZombieTag>())
+            {
+                ref var pursuit = ref target.ValueRW;
+                var origin = transform.ValueRO.Position;
+                bool locked = attack.ValueRO.State != ZombieAttackState.None || attack.ValueRO.HitPending != 0;
+                bool standing = body.ValueRO.State == BodyState.Standing;
+                bool escaping = standing && local.ValueRO.Phase == ObstacleAvoidancePhase.Escaping;
+                bool blocked = standing && !escaping && progress.ValueRO.Blocked != 0;
+                Entity victim = pursuit.Target;
+
+                // Between broad searches only validate the current victim.
+                bool visible = false;
+                if (victim != Entity.Null)
+                {
+                    if (!healthLookup.TryGetComponent(victim, out var health) || health.Current <= 0f ||
+                        !stateLookup.TryGetComponent(victim, out var status) || status.Value == CitizenState.Dead ||
+                        !positions.TryGetComponent(victim, out var destination))
+                    {
+                        pursuit = default;
+                        if (locked)
+                            pursuit.Target = victim;
+                    }
+                    else if (!scan || locked || escaping || blocked)
+                    {
+                        float distanceSq = math.distancesq(origin.xz, destination.Position.xz);
+                        visible = distanceSq < SearchRadius * SearchRadius && sight.Visible(origin, destination.Position);
+                        if (visible && scan && !locked && blocked &&
+                            distanceSq > attack.ValueRO.AttackRange * attack.ValueRO.AttackRange)
+                        {
+                            excluded.Add(new ZombieTargetExclusion { Victim = victim, Until = currentTime + exclusionDuration });
+                            pursuit = default;
+                            visible = false;
+                        }
+                    }
+                }
+
+                if (scan && !locked)
+                {
+                    for (int i = excluded.Length - 1; i >= 0; i--)
+                        if (excluded[i].Until <= currentTime)
+                            excluded.RemoveAtSwapBack(i);
+
+                    if (!escaping || !visible)
+                    {
+                        victim = ZombieTargetFinder.FindNearest(origin, SearchRadius,
+                            grid, ref healthLookup, ref stateLookup, sight, excluded);
+                        visible = victim != Entity.Null;
+                    }
+                }
+
+                if (visible)
+                {
+                    pursuit = new ZombieTarget
+                    {
+                        Target = victim,
+                        LastKnownPosition = positions[victim].Position,
+                        MemoryRemaining = config.TargetMemoryDuration > 0f
+                            ? config.TargetMemoryDuration : ZombieVirusConfig.DefaultMemory
+                    };
+                    continue;
+                }
+
+                UpdateSearch(ref pursuit, origin, dt, config, locked, standing, blocked);
+            }
+        }
+
+        private const float ArrivalTolerance = 0.0001f;
+
+        private static void UpdateSearch(ref ZombieTarget pursuit, float3 origin, float dt,
+            in ZombieVirusConfig config, bool locked, bool standing, bool blocked)
+        {
+            // Only the animation handshake may retain a hidden entity.
+            Entity lockedTarget = locked ? pursuit.Target : Entity.Null;
+            pursuit.Target = lockedTarget;
+            pursuit.PursuitSuspended = (byte)(locked ? 1 : 0);
+            if (!pursuit.HasMemory)
                 return;
 
-            _nextSearchTime = currentTime + SearchInterval;
+            pursuit.MemoryRemaining -= dt;
+            if (!pursuit.HasMemory || (!locked && blocked))
+            {
+                pursuit = new ZombieTarget { Target = lockedTarget, PursuitSuspended = pursuit.PursuitSuspended };
+                return;
+            }
 
+            if (locked)
+                return;
+
+            if (pursuit.SearchRemaining > 0f)
+            {
+                pursuit.SearchRemaining -= dt;
+                if (pursuit.SearchRemaining <= 0f)
+                    pursuit = default;
+            }
+            else if (standing && math.distance(origin.xz, pursuit.LastKnownPosition.xz) <= config.ArrivalDistance + ArrivalTolerance)
+            {
+                pursuit.SearchRemaining = config.SearchDuration > 0f
+                    ? config.SearchDuration : ZombieVirusConfig.DefaultSearch;
+            }
+        }
+
+        private NativeParallelMultiHashMap<int2, NeighborGridEntry> BuildGrid(ref SystemState state,
+            ComponentLookup<CitizenStateComponent> stateLookup)
+        {
             var entities = _citizenQuery.ToEntityArray(
                 state.WorldUpdateAllocator
             );
@@ -61,9 +185,6 @@ namespace Systems.Zombie
                 state.WorldUpdateAllocator
             );
 
-            var stateLookup =
-                SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
-
             CitizenSpatialGrid.Build(
                 entities,
                 transforms,
@@ -71,53 +192,7 @@ namespace Systems.Zombie
                 stateLookup,
                 ref grid
             );
-
-            var healthLookup =
-                SystemAPI.GetComponentLookup<CitizenHealth>(true);
-
-            var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
-            float exclusionDuration = SystemAPI.TryGetSingleton<ZombieVirusConfig>(out var config) &&
-                config.Movement.ExclusionDuration > 0f
-                ? config.Movement.ExclusionDuration : ZombieMovementConfig.DefaultExclusion;
-
-            foreach (var (target, transform, attack, body, local, progress, excluded) in
-                     SystemAPI.Query<RefRW<ZombieTarget>, RefRO<LocalTransform>, RefRO<ZombieAttack>,
-                         RefRO<KnockdownTarget>, RefRO<LocalObstacleAvoidance>, RefRO<MovementProgress>,
-                         DynamicBuffer<ZombieTargetExclusion>>()
-                         .WithAll<ZombieTag>())
-            {
-                // The visual hit event still reads the current target during an attack.
-                if (attack.ValueRO.State != ZombieAttackState.None || attack.ValueRO.HitPending != 0)
-                    continue;
-
-                ref var pursuit = ref target.ValueRW;
-                for (int i = excluded.Length - 1; i >= 0; i--)
-                    if (excluded[i].Until <= currentTime)
-                        excluded.RemoveAtSwapBack(i);
-
-                var victim = pursuit.Target;
-                if (body.ValueRO.State == BodyState.Standing &&
-                    healthLookup.TryGetComponent(victim, out var health) && health.Current > 0f &&
-                    positions.TryGetComponent(victim, out var destination))
-                {
-                    if (local.ValueRO.Phase == ObstacleAvoidancePhase.Escaping)
-                        continue;
-
-                    float range = attack.ValueRO.AttackRange;
-                    if (progress.ValueRO.Blocked != 0 &&
-                        math.distancesq(transform.ValueRO.Position.xz, destination.Position.xz) > range * range)
-                    {
-                        excluded.Add(new ZombieTargetExclusion
-                        {
-                            Victim = victim,
-                            Until = currentTime + exclusionDuration
-                        });
-                    }
-                }
-
-                pursuit.Target = ZombieTargetFinder.FindNearest(transform.ValueRO.Position, SearchRadius,
-                    grid, ref healthLookup, ref stateLookup, excluded);
-            }
+            return grid;
         }
     }
 }

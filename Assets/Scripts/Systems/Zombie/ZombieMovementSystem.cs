@@ -51,8 +51,6 @@ namespace Systems.Zombie
                 ? new MovementObstacleProbe(physicsWorld.CollisionWorld)
                 : MovementObstacleProbe.Disabled;
 
-            var transformLookup =
-                SystemAPI.GetComponentLookup<LocalTransform>(true);
             bool hasVirusConfig = SystemAPI.TryGetSingleton<ZombieVirusConfig>(
                 out var virusConfig
             );
@@ -62,25 +60,26 @@ namespace Systems.Zombie
             ref readonly var settings = ref config.Local;
             NativeParallelMultiHashMap<int2, NeighborGridEntry> grid = default;
             foreach (var (transform, movement, target, attack, knockdown, obstacles, progress, entity)
-                     in SystemAPI.Query<RefRW<LocalTransform>, RefRW<ZombieMovement>, RefRW<ZombieTarget>,
+                     in SystemAPI.Query<RefRW<LocalTransform>, RefRW<ZombieMovement>, RefRO<ZombieTarget>,
                              RefRO<ZombieAttack>, RefRO<KnockdownTarget>, RefRW<LocalObstacleAvoidance>,
                              RefRW<MovementProgress>>().WithAll<ZombieTag>().WithEntityAccess())
             {
                 ref var local = ref obstacles.ValueRW;
                 ref var sample = ref progress.ValueRW;
                 ref var mover = ref movement.ValueRW;
-                Entity victim = target.ValueRO.Target;
-                if (victim == Entity.Null || !transformLookup.TryGetComponent(victim, out var destination))
+                ref readonly var pursuit = ref target.ValueRO;
+                Entity victim = pursuit.Target;
+                bool investigating = victim == Entity.Null;
+                if (!pursuit.HasMemory || pursuit.SearchRemaining > 0f)
                 {
-                    if (victim != Entity.Null)
-                        target.ValueRW.Target = Entity.Null;
                     mover.LastTarget = Entity.Null;
                     Stop(ref local, ref sample);
                     continue;
                 }
 
                 // Attacking and cooldown still allow pursuit.
-                if (knockdown.ValueRO.State != BodyState.Standing ||
+                if (pursuit.PursuitSuspended != 0 ||
+                    knockdown.ValueRO.State != BodyState.Standing ||
                     attack.ValueRO.State == ZombieAttackState.Starting)
                 {
                     Stop(ref local, ref sample);
@@ -91,8 +90,8 @@ namespace Systems.Zombie
                     ChangeTarget(ref local, ref sample);
                 mover.LastTarget = victim;
 
-                float stopDistance = attack.ValueRO.AttackRange;
-                if (attack.ValueRO.CooldownRemaining <= 0f && hasVirusConfig)
+                float stopDistance = investigating ? virusConfig.ArrivalDistance : attack.ValueRO.AttackRange;
+                if (!investigating && attack.ValueRO.CooldownRemaining <= 0f && hasVirusConfig)
                     stopDistance *= virusConfig.AttackStopDistanceMultiplier;
 
                 // No positions have changed before the first eligible pursuer.
@@ -101,8 +100,8 @@ namespace Systems.Zombie
 
                 uint id = (uint)entity.Index;
                 float2 start = transform.ValueRO.Position.xz;
-                if (!ZombieMovementController.Move(ref transform.ValueRW, mover.Speed, destination.Position,
-                        stopDistance, attack.ValueRO.AttackRange, deltaTime, id, config, obstacleProbe, ref local,
+                if (!ZombieMovementController.Move(ref transform.ValueRW, mover.Speed, pursuit.LastKnownPosition,
+                        stopDistance, investigating ? stopDistance : attack.ValueRO.AttackRange, deltaTime, id, config, obstacleProbe, ref local,
                         sample.StationaryTime, grid, victim, out var step))
                 {
                     Stop(ref local, ref sample);

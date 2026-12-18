@@ -15,6 +15,10 @@ namespace Systems.Zombie
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            var probe = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics)
+                ? new Movement.MovementObstacleProbe(physics.CollisionWorld)
+                : Movement.MovementObstacleProbe.Disabled;
+
             var healthLookup =
                 SystemAPI.GetComponentLookup<CitizenHealth>();
 
@@ -48,6 +52,11 @@ namespace Systems.Zombie
 
                 if (hitDistanceSq >
                     attackData.AttackRange * attackData.AttackRange)
+                    continue;
+
+                // Use the animation event positions, before either character could move again.
+                if (probe.TryProbe(attackData.HitOrigin, math.normalizesafe(attackData.HitOffset),
+                        math.sqrt(hitDistanceSq), out _, out _))
                     continue;
 
                 CitizenHealth health = healthLookup[targetEntity];

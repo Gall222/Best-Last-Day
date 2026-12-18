@@ -171,6 +171,7 @@ namespace Components
 
         // Является ли этот житель непосредственной жертвой.
         public byte IsAttackVictim;
+        public byte SightInitialized;
     }
     
     public struct AgentEquipment : IComponentData
