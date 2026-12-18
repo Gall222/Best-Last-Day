@@ -16,12 +16,19 @@ namespace Components
     public struct ZombieMovement : IComponentData
     {
         public float Speed;
-        public float RotationSpeed;
+        public Entity LastTarget;
     }
 
     public struct ZombieTarget : IComponentData
     {
         public Entity Target;
+    }
+
+    [InternalBufferCapacity(1)]
+    internal struct ZombieTargetExclusion : IBufferElementData
+    {
+        public Entity Victim;
+        public double Until;
     }
 
     public struct ZombieAttack : IComponentData

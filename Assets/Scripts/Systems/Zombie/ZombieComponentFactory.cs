@@ -13,13 +13,15 @@ namespace Systems.Zombie
             ZombieVirusConfig config)
         {
             entityManager.AddComponent<ZombieTag>(entity);
+            entityManager.AddComponentData(entity, default(LocalObstacleAvoidance));
+            entityManager.AddComponentData(entity, default(MovementProgress));
 
             entityManager.AddComponentData(entity, new ZombieMovement
             {
-                Speed = config.ZombieSpeed,
-                RotationSpeed = config.ZombieRotationSpeed
+                Speed = config.ZombieSpeed
             });
 
+            entityManager.AddBuffer<ZombieTargetExclusion>(entity);
             entityManager.AddComponentData(entity, new ZombieTarget
             {
                 Target = Entity.Null
@@ -47,13 +49,16 @@ namespace Systems.Zombie
             ZombieVirusConfig config)
         {
             ecb.AddComponent<ZombieTag>(entity);
+            // Add with a value also overwrites a former citizen's state at playback.
+            ecb.AddComponent(entity, default(LocalObstacleAvoidance));
+            ecb.AddComponent(entity, default(MovementProgress));
 
             ecb.AddComponent(entity, new ZombieMovement
             {
-                Speed = config.ZombieSpeed,
-                RotationSpeed = config.ZombieRotationSpeed
+                Speed = config.ZombieSpeed
             });
 
+            ecb.AddBuffer<ZombieTargetExclusion>(entity);
             ecb.AddComponent(entity, new ZombieTarget
             {
                 Target = Entity.Null

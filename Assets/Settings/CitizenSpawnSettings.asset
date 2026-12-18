@@ -16,6 +16,9 @@ MonoBehaviour:
   speed: 1.5
   runSpeed: 3
   rotationSpeed: 5
+  walkingMaxTurnSpeed: 120
+  walkingObstacleCheckInterval: 0.25
+  walkingMinObstacleProbeDistance: 1.5
   maxHealth: 100
   prefabs:
   - {fileID: 11400000, guid: 9df28fc4e2ce23b46a2a837d3c82238b, type: 2}

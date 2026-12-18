@@ -40,8 +40,8 @@ namespace Systems.State
 
             float dt = SystemAPI.Time.DeltaTime;
             var transformLookup = SystemAPI.GetComponentLookup<LocalTransform>(true);
-            var obstacles = SystemAPI.GetComponentLookup<CitizenObstacleAvoidance>(true);
-            var progress = SystemAPI.GetComponentLookup<CitizenPanicProgress>(true);
+            var obstacles = SystemAPI.GetComponentLookup<LocalObstacleAvoidance>(true);
+            var progress = SystemAPI.GetComponentLookup<MovementProgress>(true);
             var points = SystemAPI.GetComponentLookup<PanicPoint>(true);
             var planner = new PanicRoutePlanner(points,
                 SystemAPI.GetBufferLookup<PanicPointConnection>(true), config);
@@ -73,10 +73,14 @@ namespace Systems.State
                 if (body.ValueRO.State != BodyState.Standing)
                     continue;
 
-                bool escaping = obstacles.TryGetComponent(entity, out var local) &&
-                                local.Phase == ObstacleAvoidancePhase.Escaping && local.EscapeRemaining > 0f;
-                bool blocked = !escaping && progress.TryGetComponent(entity, out var sample) &&
-                               sample.Blocked != 0 && sample.Revision == route.Revision;
+                // Navigation changes context later this frame. Ignore all previous-mode evidence.
+                bool panicContext = obstacles.TryGetComponent(entity, out var local) &&
+                                    local.MovementContext == (byte)MovementContext.Panic;
+                if (!panicContext)
+                    local = default;
+                bool escaping = local.Phase == ObstacleAvoidancePhase.Escaping && local.EscapeRemaining > 0f;
+                bool blocked = panicContext && !escaping && progress.TryGetComponent(entity, out var sample) &&
+                               sample.Blocked != 0 && navigation.ValueRO.ProgressRevision == route.Revision;
                 ref var nav = ref navigation.ValueRW;
                 float3 position = transform.ValueRO.Position;
                 float3 forward = math.forward(transform.ValueRO.Rotation);

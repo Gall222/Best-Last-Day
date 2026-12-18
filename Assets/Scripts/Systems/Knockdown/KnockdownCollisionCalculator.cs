@@ -48,6 +48,9 @@ namespace Systems.Knockdown
             bool zombieA,
             bool zombieB)
         {
+            if (stateA == CitizenState.Dead || stateB == CitizenState.Dead)
+                return false;
+
             bool panicCollision =
                 stateA == CitizenState.Panic ||
                 stateB == CitizenState.Panic;

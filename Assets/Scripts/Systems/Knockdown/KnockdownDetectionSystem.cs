@@ -7,6 +7,7 @@ using Unity.Transforms;
 namespace Systems.Knockdown
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(Systems.CitizenDeathStartSystem))]
     public partial class KnockdownDetectionSystem : SystemBase
     {
         private EntityQuery _configQuery;

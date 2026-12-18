@@ -20,7 +20,7 @@ namespace Components
         public float AttackStopDistanceMultiplier;
         
         public float ZombieSpeed;
-        public float ZombieRotationSpeed;
+        public ZombieMovementConfig Movement;
         public float ZombieAttackRange;
         public float ZombieAttackCooldown;
     }

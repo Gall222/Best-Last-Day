@@ -1,7 +1,5 @@
 using Components;
-using Systems.Navigation;
 using Unity.Entities;
-using Unity.Mathematics;
 using Unity.Transforms;
 
 namespace Systems.State
@@ -23,11 +21,6 @@ namespace Systems.State
                 SystemAPI.GetComponentLookup<CitizenNavigation>();
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
-            var walkPointLookup =
-                SystemAPI.GetComponentLookup<WalkPoint>(true);
-            var neighbourLookup =
-                SystemAPI.GetBufferLookup<WalkPointNeighbour>(true);
-
             foreach (var (citizenState, decision, entity) in
                      SystemAPI.Query<
                              RefRW<CitizenStateComponent>,
@@ -81,10 +74,19 @@ namespace Systems.State
                     {
                         if (hasTimer)
                             timers[entity] = default;
-                        currentState = TryRestoreRoute(entity, ref navigationLookup,
-                            ref walkPointLookup, ref neighbourLookup)
-                            ? CitizenState.Walking
-                            : CitizenState.Idle;
+                        if (navigationLookup.TryGetComponent(entity, out var route))
+                        {
+                            // Panic overwrote the destination. Navigation will rejoin from the
+                            // actual position once Standing, even if config or timer disappeared.
+                            route.Recovery = new WalkingRecovery { WaitingForRoute = WalkRouteWait.Restore };
+                            route.CurrentPoint = Entity.Null;
+                            route.TargetPosition = default;
+                            route.PanicTargetSet = route.RouteEnded = 0;
+                            navigationLookup[entity] = route;
+                            currentState = CitizenState.Walking;
+                        }
+                        else
+                            currentState = CitizenState.Idle;
                     }
                     continue;
                 }
@@ -96,19 +98,10 @@ namespace Systems.State
                     continue;
                 }
 
-                if (currentState == CitizenState.Observing ||
-                    (currentDecision.Action == AgentAction.Observe &&
-                     !IsValidTarget(currentDecision.Target, ref transformLookup)))
-                {
-                    currentState = TryRestoreRoute(
-                        entity,
-                        ref navigationLookup,
-                        ref walkPointLookup,
-                        ref neighbourLookup)
-                        ? CitizenState.Walking
-                        : CitizenState.Idle;
-                    continue;
-                }
+                // Observing only rotated the body. Resume the saved destination or wait.
+                // A stale Observe decision must not restart recovery every frame.
+                if (currentState == CitizenState.Observing)
+                    currentState = navigationLookup.HasComponent(entity) ? CitizenState.Walking : CitizenState.Idle;
 
                 if (currentState == CitizenState.Walking &&
                     navigationLookup.HasComponent(entity) &&
@@ -131,6 +124,7 @@ namespace Systems.State
             float duration = nextState == CitizenState.Panic
                 ? navigation.Random.NextFloat(config.PanicDurationMin, config.PanicDurationMax)
                 : navigation.Random.NextFloat(config.TerrifiedDurationMin, config.TerrifiedDurationMax);
+            navigation.Recovery = default;
             navigation.PanicTargetSet = 0;
             navigation.RouteEnded = 0;
             navigationLookup[entity] = navigation;
@@ -144,39 +138,6 @@ namespace Systems.State
         {
             return target != Entity.Null &&
                    transformLookup.HasComponent(target);
-        }
-
-        private static bool TryRestoreRoute(
-            Entity entity,
-            ref ComponentLookup<CitizenNavigation> navigationLookup,
-            ref ComponentLookup<WalkPoint> walkPointLookup,
-            ref BufferLookup<WalkPointNeighbour> neighbourLookup)
-        {
-            if (!navigationLookup.HasComponent(entity))
-                return false;
-
-            CitizenNavigation navigation = navigationLookup[entity];
-            if (!CitizenRoutePlanner.TryGetNextTarget(
-                    navigation.CurrentPoint,
-                    ref navigation.Random,
-                    navigation.LateralOffset,
-                    ref walkPointLookup,
-                    ref neighbourLookup,
-                    out Entity nextPoint,
-                    out float3 nextTargetPosition))
-            {
-                navigation.RouteEnded = 1;
-                navigation.PanicTargetSet = 0;
-                navigationLookup[entity] = navigation;
-                return false;
-            }
-
-            navigation.CurrentPoint = nextPoint;
-            navigation.TargetPosition = nextTargetPosition;
-            navigation.RouteEnded = 0;
-            navigation.PanicTargetSet = 0;
-            navigationLookup[entity] = navigation;
-            return true;
         }
     }
 }

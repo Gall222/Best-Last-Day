@@ -26,14 +26,25 @@ namespace Authoring
         [SerializeField, Min(0f)]
         private float zombieSpeed = 1.8f;
 
-        [SerializeField, Min(0f)]
-        private float zombieRotationSpeed = 7f;
+        // Preserve the old serialized slerp coefficient without interpreting it as degrees.
+        [SerializeField, HideInInspector] private float zombieRotationSpeed;
 
         [SerializeField, Min(0f)]
         private float zombieAttackRange = 1.8f;
 
         [SerializeField, Min(0f)]
         private float zombieAttackCooldown = 0.5f;
+
+        [Header("Zombie movement")]
+        [SerializeField, Min(1f)] private float maxTurnDegreesPerSecond = ZombieMovementConfig.DefaultTurnDegrees;
+        [SerializeField, Range(0.01f, Systems.Navigation.NeighborSpatialGrid.CellSize)]
+        private float avoidanceRadius = ZombieMovementConfig.DefaultRadius;
+        [SerializeField, Range(0f, 1f)] private float avoidanceStrength = ZombieMovementConfig.DefaultStrength;
+        [SerializeField, Min(0.1f)] private float minPredictionDistance = ZombieMovementConfig.DefaultDistance;
+        [SerializeField, Min(0.01f)] private float lookAheadTime = ZombieMovementConfig.DefaultLookAhead;
+        [SerializeField, Min(0.01f)] private float predictionInterval = ZombieMovementConfig.DefaultInterval;
+        [SerializeField, Min(1f)] private float blockedDuration = ZombieMovementConfig.DefaultBlockedDuration;
+        [SerializeField, Min(1f)] private float targetExclusionDuration = ZombieMovementConfig.DefaultExclusion;
 
         private class Baker : Baker<ZombieVirusAuthoring>
         {
@@ -50,7 +61,11 @@ namespace Authoring
                     AttackStopDistanceMultiplier =
                         authoring.attackStopDistanceMultiplier,
                     ZombieSpeed = authoring.zombieSpeed,
-                    ZombieRotationSpeed = authoring.zombieRotationSpeed,
+                    Movement = ZombieMovementConfig.Create(authoring.maxTurnDegreesPerSecond,
+                        Mathf.Min(authoring.avoidanceRadius, Systems.Navigation.NeighborSpatialGrid.CellSize),
+                        authoring.avoidanceStrength, authoring.minPredictionDistance,
+                        authoring.lookAheadTime, authoring.predictionInterval, authoring.blockedDuration,
+                        authoring.targetExclusionDuration),
                     ZombieAttackRange = authoring.zombieAttackRange,
                     ZombieAttackCooldown = authoring.zombieAttackCooldown
                 });

@@ -19,6 +19,7 @@ namespace Systems.Movement
         internal struct Contacts : ICollector<DistanceHit>
         {
             public FixedList128Bytes<Contact> Items;
+            public float ContactSkin;
             public bool Invalid;
             public bool EarlyOutOnFirstHit => false;
             public float MaxFraction => 0f;
@@ -119,11 +120,11 @@ namespace Systems.Movement
 
         internal Contacts Measure(float3 position)
         {
-            Contacts contacts = default;
+            var contacts = new Contacts { ContactSkin = Geometry.ContactSkin };
             if (!_enabled)
                 return contacts;
             Capsule(position, out var a, out var b);
-            _collisionWorld.OverlapCapsuleCustom(a, b, Radius + ContactSkin, ref contacts,
+            _collisionWorld.OverlapCapsuleCustom(a, b, Geometry.Radius + Geometry.ContactSkin, ref contacts,
                 CollisionFilter.Default, QueryInteraction.IgnoreTriggers);
             return contacts;
         }
@@ -135,7 +136,7 @@ namespace Systems.Movement
             Capsule(position, out var a, out var b);
             var collector = new ReleaseCast { Start = contacts, Direction = direction,
                 FirstStatic = _collisionWorld.NumDynamicBodies };
-            return !_collisionWorld.CapsuleCastCustom(a, b, Radius, direction, distance + ContactSkin,
+            return !_collisionWorld.CapsuleCastCustom(a, b, Geometry.Radius, direction, distance + Geometry.ContactSkin,
                 ref collector, CollisionFilter.Default, QueryInteraction.IgnoreTriggers);
         }
 

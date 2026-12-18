@@ -20,9 +20,7 @@ namespace Components
         public float LookAheadTime;
         public float PanicMaxTurnRadiansPerSecond;
         public ObstacleAvoidanceSettings Obstacles;
-        public float ProgressCheckInterval;
-        public float BlockedDuration;
-        public float MinProgressSpeedRatio;
+        public MovementProgressSettings Progress;
         public float FailedConnectionRetryDelay;
         public float PanicStationaryAnimationDelay;
         public float PanicMovementResumeDelay;

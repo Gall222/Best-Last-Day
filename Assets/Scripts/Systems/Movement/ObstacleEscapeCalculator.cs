@@ -7,13 +7,12 @@ namespace Systems.Movement
     {
         internal const int AttemptLimit = 2;
         private const int RearSteps = 3;
-        private const float Clearance = 2f * MovementObstacleProbe.Radius;
         private const float Similar = 0.98f;
         private const float FacingWeight = 0.5f;
         private const float FailedDirectionPenalty = 3f;
         private const float CrowdWeight = 0.2f;
 
-        public static void Tick(ref CitizenObstacleAvoidance state, float dt)
+        public static void Tick(ref LocalObstacleAvoidance state, float dt)
         {
             state.EscapeCooldown = math.max(0f, state.EscapeCooldown - dt);
             if (state.Phase == ObstacleAvoidancePhase.Escaping)
@@ -22,7 +21,7 @@ namespace Systems.Movement
 
         // Called only on a scheduled obstacle check. Keep steering until the short leg
         // is complete or no longer safe. Return to the usual two-sample check afterwards.
-        public static bool Continue(ref CitizenObstacleAvoidance state, float3 position,
+        public static bool Continue(ref LocalObstacleAvoidance state, float3 position,
             float2 route, in MovementObstacleProbe probe, float speed, float interval)
         {
             if (state.Phase != ObstacleAvoidancePhase.Escaping)
@@ -30,7 +29,7 @@ namespace Systems.Movement
 
             float2 offset = position.xz - state.EscapeOrigin;
             float distance = math.length(offset);
-            if (distance >= Clearance && math.dot(offset, route) > -distance * Similar)
+            if (distance >= probe.Geometry.Diameter && math.dot(offset, route) > -distance * Similar)
             {
                 state.Phase = ObstacleAvoidancePhase.Avoiding;
                 state.ClearChecks = 0;
@@ -39,7 +38,7 @@ namespace Systems.Movement
 
             if (state.EscapeRemaining > 0f)
             {
-                float range = math.max(MovementObstacleProbe.Radius, speed * interval);
+                float range = math.max(probe.Geometry.Radius, speed * interval);
                 if (!probe.TryProbe(position, state.Direction, range, out float free, out _) || free == 0f)
                     return true;
             }
@@ -49,12 +48,12 @@ namespace Systems.Movement
             return false;
         }
 
-        public static void Search(ref CitizenObstacleAvoidance state, in MovementObstacleProbe probe,
+        public static void Search(ref LocalObstacleAvoidance state, in MovementObstacleProbe probe,
             float3 position, float2 route, float2 facing, float preference, float speed,
-            in CitizenPanicConfig config, in MovementObstacleProbe.Contacts contacts, float2 crowd = default)
+            float turnRate, in ObstacleAvoidanceSettings settings, in MovementProgressSettings progress,
+            in MovementObstacleProbe.Contacts contacts, float2 crowd)
         {
-            var settings = config.Obstacles;
-            float range = math.max(Clearance, MovementObstacleProbe.Radius + speed * settings.CheckInterval);
+            float range = math.max(probe.Geometry.Diameter, probe.Geometry.Radius + speed * settings.CheckInterval);
             int first = state.Side != 0 ? state.Side : preference < 0f ? -1 : 1;
             float2 lateral = new float2(-route.y, route.x);
             float2 best = default;
@@ -100,7 +99,7 @@ namespace Systems.Movement
             // At the limit only a newly passable direction permits another attempt.
             bool opened = (open & ~state.OpenDirections) != 0;
             state.OpenDirections = open;
-            state.EscapeCooldown = exhausted ? config.BlockedDuration : config.ProgressCheckInterval;
+            state.EscapeCooldown = exhausted ? progress.BlockedDuration : progress.ProgressCheckInterval;
             if (exhausted && !opened)
                 return;
             if (state.EscapeAttempts == 0)
@@ -115,15 +114,15 @@ namespace Systems.Movement
             state.Phase = ObstacleAvoidancePhase.Escaping;
             state.ClearChecks = 0;
             float angleToTurn = math.acos(math.clamp(math.dot(facing, best), -1f, 1f));
-            state.EscapeRemaining = angleToTurn / config.PanicMaxTurnRadiansPerSecond +
-                                    range / speed + config.ProgressCheckInterval;
+            state.EscapeRemaining = angleToTurn / turnRate +
+                                    range / speed + progress.ProgressCheckInterval;
         }
 
-        public static void ConfirmProgress(ref CitizenObstacleAvoidance state, float2 position)
+        public static void ConfirmProgress(ref LocalObstacleAvoidance state, float2 position, in MovementCapsule geometry)
         {
             if (state.EscapeAttempts == 0 || (state.Phase != ObstacleAvoidancePhase.Returning &&
                 state.Phase != ObstacleAvoidancePhase.None) ||
-                math.distance(position, state.EscapeOrigin) < Clearance)
+                math.distance(position, state.EscapeOrigin) < geometry.Diameter)
                 return;
             state.EscapeAttempts = state.OpenDirections = 0;
             state.LastEscape = default;

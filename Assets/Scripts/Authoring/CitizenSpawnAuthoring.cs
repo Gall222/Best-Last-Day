@@ -36,6 +36,16 @@ namespace Authoring
 
                 Entity entity = GetEntity(TransformUsageFlags.None);
                 
+                var settings = authoring.settings;
+                var walking = CitizenWalkingConfig.Create(settings.walkingMaxTurnSpeed,
+                    settings.walkingObstacleCheckInterval, settings.walkingMinObstacleProbeDistance);
+                if (!walking.Obstacles.IsValid || !math.isfinite(walking.TurnRate) || walking.TurnRate <= 0f)
+                {
+                    Debug.LogWarning("Invalid walking settings. Using walking defaults.", authoring);
+                    walking = CitizenWalkingConfig.Create();
+                }
+                AddComponent(entity, new CitizenWalkingConfig { Movement = walking });
+
                 AddComponent(entity, new CitizenSpawnConfig
                 {
                     Count = authoring.settings.count,

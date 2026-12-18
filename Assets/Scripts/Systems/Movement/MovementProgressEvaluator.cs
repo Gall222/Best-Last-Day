@@ -1,17 +1,25 @@
 using Components;
-using Unity.Entities;
 using Unity.Mathematics;
 
-namespace Systems.Navigation
+namespace Systems.Movement
 {
-    internal static class PanicProgressEvaluator
+    internal enum MotionObservation : byte
+    {
+        Skipped,
+        Tracking,
+        Resumed
+    }
+
+    internal static class MovementProgressEvaluator
     {
         private const float MaxLoopEfficiency = 0.5f;
 
-        public static void Observe(ref CitizenPanicProgress p, in CitizenStepResult step,
+        // Only request the progress axis when a short observation window closes.
+        public static bool Accumulate(ref MovementProgress p, in MovementStepResult step,
             float2 start, float2 end, float dt, float speed, uint id, ObstacleAvoidancePhase avoidance,
-            in CitizenPanicNavigation route, in CitizenPanicConfig config, in ComponentLookup<PanicPoint> points)
+            in MovementProgressSettings settings, float resumeDelay, out MotionObservation motion)
         {
+            motion = MotionObservation.Skipped;
 #if UNITY_EDITOR
             p.StepDirection = step.Direction;
             p.RequestedStep = step.Requested;
@@ -25,7 +33,7 @@ namespace Systems.Navigation
                 p.ContactDistance = step.Distance;
 #endif
             if (dt <= 0f || speed <= 0f)
-                return;
+                return false;
 
             // Grant one finite turn allowance. Repeated pivots cannot renew it without real movement.
             if (step.PivotTime > 0f)
@@ -40,11 +48,11 @@ namespace Systems.Navigation
                         p.PivotRemaining = -1f;
                     dt -= exempt;
                     if (dt <= 0f)
-                        return;
+                        return false;
                 }
             }
 
-            ObserveMotion(ref p, start, end, dt, speed, config);
+            motion = ObserveMotion(ref p, start, end, dt, speed * settings.MinProgressSpeedRatio, resumeDelay);
             if (p.Blocked != 0 && avoidance == ObstacleAvoidancePhase.Escaping)
                 p.Blocked = 0;
             if (p.SampleTime == 0f)
@@ -60,17 +68,20 @@ namespace Systems.Navigation
                 p.FailedLocalChecks++;
 
             // Stagger the first sample without crediting any unobserved time.
-            float interval = config.ProgressCheckInterval;
+            float interval = settings.ProgressCheckInterval;
             if (p.SampleTime == p.AnchorTime && p.LoopSuspicion == 0)
                 interval *= 1f - math.hash(new uint2(id, 1)) / (float)uint.MaxValue;
-            if (p.SampleTime < interval)
-                return;
+            return p.SampleTime >= interval;
+        }
 
-            float2 axis = Axis(route, points);
+        // Supply a unit axis for longitudinal progress, or zero when there is no preferred axis.
+        public static void EvaluateWindow(ref MovementProgress p, float2 end, float2 axis,
+            float speed, ObstacleAvoidancePhase avoidance, in MovementProgressSettings settings)
+        {
             float2 delta = end - p.SamplePosition;
-            float minimum = speed * p.SampleTime * config.MinProgressSpeedRatio;
+            float minimum = speed * p.SampleTime * settings.MinProgressSpeedRatio;
             bool limited = p.RequestedDistance > 0f &&
-                           p.ActualDistance < p.RequestedDistance * config.MinProgressSpeedRatio;
+                           p.ActualDistance < p.RequestedDistance * settings.MinProgressSpeedRatio;
             bool waiting = avoidance == ObstacleAvoidancePhase.NoLocalDirection;
             float displacement = math.length(delta);
             bool stationary = (limited || p.ActualDistance < minimum) && displacement < minimum;
@@ -78,7 +89,7 @@ namespace Systems.Navigation
             if (stationary && (!waiting || p.FailedLocalChecks >= 2))
             {
                 p.BlockedTime += p.SampleTime;
-                if (previousFailure && p.BlockedTime >= config.BlockedDuration)
+                if (previousFailure && p.BlockedTime >= settings.BlockedDuration)
                     p.Blocked = 1;
             }
             else if (!stationary)
@@ -94,29 +105,28 @@ namespace Systems.Navigation
             }
 
             p.SampleTime = p.RequestedDistance = p.ActualDistance = 0f;
-            if (p.AnchorTime < config.BlockedDuration)
+            if (p.AnchorTime < settings.BlockedDuration)
                 return;
 
             // A long wall can give zero longitudinal gain but substantial net displacement.
             float2 travel = end - p.AnchorPosition;
-            float threshold = speed * p.AnchorTime * config.MinProgressSpeedRatio;
+            float threshold = speed * p.AnchorTime * settings.MinProgressSpeedRatio;
             // Allow for the staggered sample boundary when a loop does not end exactly at the anchor.
-            float tolerance = math.min(speed * config.ProgressCheckInterval,
-                p.AnchorTravelDistance * config.MinProgressSpeedRatio);
+            float tolerance = math.min(speed * settings.ProgressCheckInterval,
+                p.AnchorTravelDistance * settings.MinProgressSpeedRatio);
             bool circling = p.AnchorTravelDistance >= threshold &&
                             math.dot(travel, axis) < threshold &&
                             math.length(travel) < math.min(p.AnchorTravelDistance * MaxLoopEfficiency,
-                                p.AnchorTravelDistance * config.MinProgressSpeedRatio + tolerance);
+                                p.AnchorTravelDistance * settings.MinProgressSpeedRatio + tolerance);
             if (circling && p.LoopSuspicion != 0)
                 p.Blocked = 1;
             p.LoopSuspicion = (byte)(circling ? 1 : 0);
             p.AnchorTime = p.AnchorTravelDistance = 0f;
         }
 
-        private static void ObserveMotion(ref CitizenPanicProgress p, float2 start, float2 end,
-            float dt, float speed, in CitizenPanicConfig config)
+        private static MotionObservation ObserveMotion(ref MovementProgress p, float2 start, float2 end,
+            float dt, float minimumSpeed, float resumeDelay)
         {
-            float minimumSpeed = speed * config.MinProgressSpeedRatio;
             bool continuing = p.MovingTime > 0f;
             if (!continuing)
                 p.MotionOrigin = start;
@@ -125,31 +135,20 @@ namespace Systems.Navigation
             else
                 p.MovingTime = 0f;
 
-            if (continuing && p.MovingTime >= config.PanicMovementResumeDelay)
+            if (continuing && p.MovingTime >= resumeDelay)
             {
-                if (math.distance(end, p.MotionOrigin) >= minimumSpeed * config.PanicMovementResumeDelay)
+                if (math.distance(end, p.MotionOrigin) >= minimumSpeed * resumeDelay)
                 {
                     p.StationaryTime = 0f;
-                    p.ShowTerrified = 0;
                     p.PivotRemaining = 0f;
                     p.MovingTime = 0f;
-                    return;
+                    return MotionObservation.Resumed;
                 }
                 p.MovingTime = 0f;
             }
             if (p.StationaryTime > 0f || p.MovingTime == 0f)
                 p.StationaryTime += dt;
-            if (p.StationaryTime >= config.PanicStationaryAnimationDelay)
-                p.ShowTerrified = 1;
-        }
-
-        private static float2 Axis(in CitizenPanicNavigation route, in ComponentLookup<PanicPoint> points)
-        {
-            bool turning = route.Phase == PanicRoutePhase.Turning;
-            Entity from = turning ? route.ToNode : route.FromNode;
-            Entity to = turning ? route.NextNode : route.ToNode;
-            return from != Entity.Null && points.TryGetComponent(from, out var a) &&
-                points.TryGetComponent(to, out var b) ? math.normalizesafe(b.Position.xz - a.Position.xz) : default;
+            return MotionObservation.Tracking;
         }
     }
 }

@@ -21,10 +21,10 @@ namespace Systems.Navigation
         private float2 Side => new float2(-Direction.y, Direction.x);
 
         public static bool TryProject(float3 position, float3 start, float3 end,
-            in PanicPointConnection link, float margin, out PanicRouteGeometry geometry)
+            in PanicPointConnection link, in MovementCapsule capsule, float margin, out PanicRouteGeometry geometry)
         {
             geometry = default;
-            float halfWidth = link.Width * 0.5f - MovementObstacleProbe.Radius - margin;
+            float halfWidth = link.Width * 0.5f - capsule.Radius - margin;
             float2 delta = end.xz - start.xz;
             float length = math.length(delta);
             if (link.Enabled == 0 || !math.isfinite(halfWidth) || halfWidth < 0f ||

@@ -9,25 +9,21 @@ namespace Systems.Zombie
 {
     public static class ZombieTargetFinder
     {
-        public static Entity FindNearest(
+        internal static Entity FindNearest(
             float3 position,
             float searchRadius,
-            in NativeParallelMultiHashMap<int2, CitizenGridEntry> grid,
+            in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid,
             ref ComponentLookup<CitizenHealth> healthLookup,
-            ref ComponentLookup<CitizenStateComponent> stateLookup)
+            ref ComponentLookup<CitizenStateComponent> stateLookup,
+            in DynamicBuffer<ZombieTargetExclusion> exclusions)
         {
             if (searchRadius <= 0f)
                 return Entity.Null;
 
             float searchRadiusSq = searchRadius * searchRadius;
 
-            int2 minCell = (int2)math.floor(
-                (position.xz - searchRadius) / CitizenSpatialGrid.CellSize
-            );
-
-            int2 maxCell = (int2)math.floor(
-                (position.xz + searchRadius) / CitizenSpatialGrid.CellSize
-            );
+            int2 minCell = NeighborSpatialGrid.GetCell(position.xz - searchRadius);
+            int2 maxCell = NeighborSpatialGrid.GetCell(position.xz + searchRadius);
 
             Entity nearestTarget = Entity.Null;
             float nearestDistanceSq = searchRadiusSq;
@@ -40,7 +36,7 @@ namespace Systems.Zombie
 
                     if (!grid.TryGetFirstValue(
                             cell,
-                            out CitizenGridEntry entry,
+                            out NeighborGridEntry entry,
                             out var iterator))
                     {
                         continue;
@@ -67,7 +63,7 @@ namespace Systems.Zombie
                             entry.Position.xz
                         );
 
-                        if (distanceSq >= nearestDistanceSq)
+                        if (distanceSq >= nearestDistanceSq || IsExcluded(candidate, exclusions))
                             continue;
 
                         nearestDistanceSq = distanceSq;
@@ -81,6 +77,14 @@ namespace Systems.Zombie
             }
 
             return nearestTarget;
+        }
+
+        private static bool IsExcluded(Entity candidate, in DynamicBuffer<ZombieTargetExclusion> exclusions)
+        {
+            for (int i = 0; i < exclusions.Length; i++)
+                if (exclusions[i].Victim == candidate)
+                    return true;
+            return false;
         }
     }
 }

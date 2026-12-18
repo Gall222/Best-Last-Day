@@ -110,9 +110,12 @@ namespace Authoring
                     LookAheadTime = settings.lookAheadTime,
                     PanicMaxTurnRadiansPerSecond = turnRate,
                     Obstacles = obstacles,
-                    ProgressCheckInterval = settings.progressCheckInterval,
-                    BlockedDuration = settings.blockedDuration,
-                    MinProgressSpeedRatio = settings.minProgressSpeedRatio,
+                    Progress = new MovementProgressSettings
+                    {
+                        ProgressCheckInterval = settings.progressCheckInterval,
+                        BlockedDuration = settings.blockedDuration,
+                        MinProgressSpeedRatio = settings.minProgressSpeedRatio
+                    },
                     FailedConnectionRetryDelay = settings.failedConnectionRetryDelay,
                     PanicStationaryAnimationDelay = settings.panicStationaryAnimationDelay,
                     PanicMovementResumeDelay = settings.panicMovementResumeDelay

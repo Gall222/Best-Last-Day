@@ -7,33 +7,27 @@ namespace Systems.Movement
     // Капсула строится от ступней: LocalTransform.Position соответствует корню модели.
     public readonly partial struct MovementObstacleProbe
     {
-        // Радиус капсулы персонажа.
-        public const float Radius = 0.3f;
-
-        // Полная высота капсулы персонажа.
-        public const float Height = 1.8f;
-
-        // Зазор между низом капсулы и уровнем пола.
-        public const float GroundClearance = 0.05f;
-
-        // Зазор до препятствия, чтобы персонаж не прилипал к стене.
-        public const float ContactSkin = 0.02f;
+        public readonly MovementCapsule Geometry;
 
         private readonly CollisionWorld _collisionWorld;
         private readonly bool _enabled;
 
-        public static MovementObstacleProbe Disabled => default;
+        public static MovementObstacleProbe Disabled => new MovementObstacleProbe(default, MovementCapsule.Default, false);
 
         public MovementObstacleProbe(CollisionWorld collisionWorld)
+            : this(collisionWorld, MovementCapsule.Default) { }
+
+        public MovementObstacleProbe(CollisionWorld collisionWorld, in MovementCapsule geometry, bool enabled = true)
         {
             _collisionWorld = collisionWorld;
-            _enabled = true;
+            Geometry = geometry;
+            _enabled = enabled;
         }
 
-        private static void Capsule(float3 position, out float3 bottom, out float3 top)
+        private void Capsule(float3 position, out float3 bottom, out float3 top)
         {
-            bottom = position + math.up() * (Radius + GroundClearance);
-            top = position + math.up() * (Height - Radius);
+            bottom = position + math.up() * (Geometry.Radius + Geometry.GroundClearance);
+            top = position + math.up() * (Geometry.Height - Geometry.Radius);
         }
 
         private struct StaticCollector : ICollector<ColliderCastHit>
@@ -64,13 +58,13 @@ namespace Systems.Movement
                 FirstStatic = _collisionWorld.NumDynamicBodies,
                 Closest = new ClosestHitCollector<ColliderCastHit>(1f)
             };
-            if (!_collisionWorld.CapsuleCastCustom(bottom, top, Radius,
+            if (!_collisionWorld.CapsuleCastCustom(bottom, top, Geometry.Radius,
                     new float3(direction.x, 0f, direction.y), distance, ref collector,
                     CollisionFilter.Default, QueryInteraction.IgnoreTriggers))
                 return false;
 
             var hit = collector.Closest.ClosestHit;
-            freeDistance = math.max(0f, hit.Fraction * distance - ContactSkin);
+            freeDistance = math.max(0f, hit.Fraction * distance - Geometry.ContactSkin);
             normal = hit.SurfaceNormal.xz;
             return true;
         }
@@ -100,7 +94,7 @@ namespace Systems.Movement
             if (!_collisionWorld.CapsuleCast(
                     point1,
                     point2,
-                    Radius,
+                    Geometry.Radius,
                     normalizedDirection,
                     step,
                     out hit,
@@ -110,7 +104,7 @@ namespace Systems.Movement
                 return step;
             }
 
-            return math.max(0f, hit.Fraction * step - ContactSkin);
+            return math.max(0f, hit.Fraction * step - Geometry.ContactSkin);
         }
     }
 }

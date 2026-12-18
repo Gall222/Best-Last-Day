@@ -8,11 +8,12 @@ namespace Systems.Movement
         private const int MaxStepsPerSide = 3;
         private const float SimilarDirection = 0.98f;
         private const float ComparableAlignment = 0.1f;
+        private const float AlignmentEpsilon = 1e-6f;
         private const float MaxCrowdCorrection = 0.2f;
         private const float MinNormalSq = 1e-6f;
         private const int RequiredClearChecks = 2;
 
-        public static bool Due(ref CitizenObstacleAvoidance state, uint id, float dt, float interval)
+        public static bool Due(ref LocalObstacleAvoidance state, uint id, float dt, float interval)
         {
             if (!(dt > 0f) || !(interval > 0f) || !math.isfinite(interval))
                 return false;
@@ -34,9 +35,10 @@ namespace Systems.Movement
             return true;
         }
 
-        public static void Check(ref CitizenObstacleAvoidance state, in ObstacleAvoidanceSettings settings,
+        public static void Check(ref LocalObstacleAvoidance state, in ObstacleAvoidanceSettings settings,
             in MovementObstacleProbe probe, float3 position, float2 route, float2 forecast,
-            float2 facing, float speed, float turnRate, float margin, float preference)
+            float2 facing, float speed, float turnRate, float margin, float preference,
+            float targetDistance = float.PositiveInfinity)
         {
             if (!settings.IsValid || !(turnRate > 0f) || !(speed > 0f) || math.lengthsq(route) < MinNormalSq)
                 return;
@@ -46,9 +48,10 @@ namespace Systems.Movement
             if (!math.isfinite(range))
                 return;
 
-            bool blocked = probe.TryProbe(position, route, range, out float free, out float2 normal);
+            bool blocked = probe.TryProbe(position, route, math.min(range, targetDistance),
+                out float free, out float2 normal);
             if (!blocked && math.dot(route, forecast) < SimilarDirection)
-                blocked = probe.TryProbe(position, forecast, turningDistance, out free, out normal);
+                blocked = probe.TryProbe(position, forecast, math.min(turningDistance, targetDistance), out free, out normal);
 
             if (!blocked)
             {
@@ -61,11 +64,16 @@ namespace Systems.Movement
             normal = math.isfinite(normalSq) && normalSq > MinNormalSq
                 ? normal * math.rsqrt(normalSq) : float2.zero;
 
+            // Preserve the preferred side on symmetric approaches despite quaternion rounding.
+            // Unbounded forecasts retain the original strict comparison in tight spaces.
+            float tolerance = free < turningDistance
+                ? (math.isfinite(targetDistance) ? AlignmentEpsilon : 0f)
+                : ComparableAlignment;
             FindDirection(ref state, settings, probe, position, route, facing, normal,
-                range, preference, free < turningDistance);
+                range, preference, tolerance);
         }
 
-        private static void CheckReturn(ref CitizenObstacleAvoidance state, in MovementObstacleProbe probe,
+        private static void CheckReturn(ref LocalObstacleAvoidance state, in MovementObstacleProbe probe,
             float3 position, float range, float2 facing, float2 route)
         {
             if (state.Phase == ObstacleAvoidancePhase.None)
@@ -93,9 +101,9 @@ namespace Systems.Movement
                 state.Phase = ObstacleAvoidancePhase.NoLocalDirection;
         }
 
-        private static void FindDirection(ref CitizenObstacleAvoidance state, in ObstacleAvoidanceSettings settings,
+        private static void FindDirection(ref LocalObstacleAvoidance state, in ObstacleAvoidanceSettings settings,
             in MovementObstacleProbe probe, float3 position, float2 route, float2 facing, float2 normal,
-            float range, float preference, bool tight)
+            float range, float preference, float tolerance)
         {
             sbyte first = state.Side != 0 ? state.Side : (sbyte)(preference < 0f ? -1 : 1);
             float step = math.max(settings.AngleStep, settings.MaxAngle / MaxStepsPerSide);
@@ -127,7 +135,7 @@ namespace Systems.Movement
 
                         float alignment = math.dot(candidate, facing);
                         // Prefer a smaller achievable heading change when clearance is tight.
-                        if (chosen != 0 && alignment <= bestAlignment + (tight ? 0f : ComparableAlignment))
+                        if (chosen != 0 && alignment <= bestAlignment + tolerance)
                             continue;
                         if (probe.TryProbe(position, candidate, range, out _, out _))
                             continue;
@@ -152,7 +160,7 @@ namespace Systems.Movement
             state.Phase = ObstacleAvoidancePhase.NoLocalDirection;
         }
 
-        public static float2 Apply(in CitizenObstacleAvoidance state, float2 direction, float2 crowd)
+        public static float2 Apply(in LocalObstacleAvoidance state, float2 direction, float2 crowd)
         {
             float2 outward = new float2(-direction.y, direction.x) * state.Side;
             float correction = math.clamp(math.dot(outward, crowd), 0f, MaxCrowdCorrection);

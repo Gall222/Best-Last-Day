@@ -27,6 +27,9 @@ namespace Settings
         public float speed = 1.5f;
         public float runSpeed = 3f;
         public float rotationSpeed = 5f;
+        [Min(0.01f)] public float walkingMaxTurnSpeed = Components.CitizenWalkingConfig.DefaultTurnDegrees;
+        [Min(0.01f)] public float walkingObstacleCheckInterval = Components.CitizenWalkingConfig.DefaultInterval;
+        [Min(0.01f)] public float walkingMinObstacleProbeDistance = Components.CitizenWalkingConfig.DefaultDistance;
 
         [Header("Health")]
         public float maxHealth = 100f;

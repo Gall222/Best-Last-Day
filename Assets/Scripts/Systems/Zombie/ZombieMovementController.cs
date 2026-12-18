@@ -1,5 +1,8 @@
 ﻿using Components;
 using Systems.Movement;
+using Systems.Navigation;
+using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
 
@@ -7,53 +10,66 @@ namespace Systems.Zombie
 {
     public static class ZombieMovementController
     {
-        public static void Move(
-            ref LocalTransform transform,
-            in ZombieMovement movement,
-            float3 targetPosition,
-            float stopDistance,
-            float deltaTime,
-            in MovementObstacleProbe obstacleProbe)
+        private const float MinDirectionLength = 0.0001f;
+        private const float StopTolerance = 0.00001f;
+
+        // A facing-only update is intentional and must not enter progress sampling.
+        internal static bool Move(ref LocalTransform transform, float speed, float3 targetPosition,
+            float stopDistance, float attackRange, float dt, uint id, in ZombieMovementConfig config,
+            in MovementObstacleProbe probe, ref LocalObstacleAvoidance local,
+            float stationaryTime, in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid,
+            Entity victim, out MovementStepResult step)
         {
+            ref readonly var settings = ref config.Local;
+            step = default;
             float3 direction = targetPosition - transform.Position;
             direction.y = 0f;
-
             float distance = math.length(direction);
+            if (distance < MinDirectionLength)
+                return false;
 
-            if (distance < 0.0001f)
-                return;
+            direction /= distance;
+            float preference = (id & 1u) == 0 ? 1f : -1f;
+            float remaining = distance - stopDistance;
+            // At world coordinates far from zero a sub-ULP step may never change Position.
+            // Never stop early outside the actual attack radius.
+            if (remaining <= 0f || (remaining <= StopTolerance && distance <= attackRange) || speed <= 0f)
+            {
+                float3 facing = MovementSteering.Steer(transform.Rotation, direction,
+                    settings.TurnRate * dt, preference);
+                transform.Rotation = quaternion.LookRotationSafe(facing, math.up());
+                return false;
+            }
 
-            float3 horizontalDirection = direction / distance;
+            float3 crowd = NeighborAvoidanceCalculator.Calculate(transform.Position, direction,
+                config.AvoidanceRadius, grid, victim);
+            var command = new LocalMovementCommand
+            {
+                Position = transform.Position,
+                Rotation = transform.Rotation,
+                Direction = direction,
+                Crowd = crowd,
+                CrowdStrength = config.AvoidanceStrength,
+                Speed = speed,
+                DeltaTime = dt,
+                MaxDistance = remaining,
+                TurnRate = settings.TurnRate,
+                Preference = preference,
+                SafetyMargin = settings.SafetyMargin,
+                StationaryTime = stationaryTime,
+                Id = id,
+                PivotIfBehind = true,
+                ApproachTarget = true
+            };
+            step = LocalMovementCalculator.Calculate(command, settings.Obstacles, settings.Progress,
+                probe, ref local, out var heading, out var travel);
+            // NoLocalDirection can return before Steering. Never snap to the unverified heading.
+            if (step.Requested == 0f && local.Phase == ObstacleAvoidancePhase.NoLocalDirection)
+                return true;
 
-            // Поворачиваемся к цели даже без перемещения.
-            quaternion targetRotation = quaternion.LookRotationSafe(
-                horizontalDirection,
-                math.up()
-            );
-
-            transform.Rotation = math.slerp(
-                transform.Rotation,
-                targetRotation,
-                math.saturate(movement.RotationSpeed * deltaTime)
-            );
-
-            // Если достигли дистанции атаки, остаёмся на месте.
-            if (distance <= stopDistance)
-                return;
-
-            float step = math.min(
-                movement.Speed * deltaTime,
-                distance - stopDistance
-            );
-
-            // Ограничиваем шаг статичными препятствиями окружения.
-            step = obstacleProbe.LimitStep(
-                transform.Position,
-                horizontalDirection,
-                step
-            );
-
-            transform.Position += horizontalDirection * step;
+            transform.Position += travel * step.Actual;
+            transform.Rotation = quaternion.LookRotationSafe(heading, math.up());
+            return true;
         }
     }
 }

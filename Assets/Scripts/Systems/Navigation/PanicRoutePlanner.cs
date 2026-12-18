@@ -32,7 +32,7 @@ namespace Systems.Navigation
             ref CitizenNavigation navigation, bool hasPhysics,
             in MovementObstacleProbe probe, bool hasThreat, float2 threat, bool detouring)
         {
-            if (!TryGetSegment(position, route.FromNode, route.ToNode, out var segment, out var junction))
+            if (!TryGetSegment(position, probe.Geometry, route.FromNode, route.ToNode, out var segment, out var junction))
                 return false;
 
             float ahead = math.max(_config.MinSegmentProgress, speed * _config.LookAheadTime);
@@ -59,7 +59,7 @@ namespace Systems.Navigation
 
             if (route.NextNode != Entity.Null)
             {
-                if (!TryGetSegment(position, route.ToNode, route.NextNode, out var exit, out _))
+                if (!TryGetSegment(position, probe.Geometry, route.ToNode, route.NextNode, out var exit, out _))
                     return false;
 
                 // Latch the turn: after a shortcut or U-turn the incoming projection can recede.
@@ -94,14 +94,14 @@ namespace Systems.Navigation
             ref CitizenPanicNavigation route, ref CitizenNavigation navigation, bool hasPhysics,
             in MovementObstacleProbe probe, bool hasThreat, float2 threat)
         {
-            if (!TryGetSegment(position, route.FromNode, route.ToNode, out var incoming, out var junction))
+            if (!TryGetSegment(position, probe.Geometry, route.FromNode, route.ToNode, out var incoming, out var junction))
                 return false;
             if (route.Phase == PanicRoutePhase.Finishing && incoming.Remaining <= _config.TargetReachedDistance)
                 return false;
 
             if (route.Phase == PanicRoutePhase.Turning)
             {
-                if (!TryGetSegment(position, route.ToNode, route.NextNode, out var exit, out _))
+                if (!TryGetSegment(position, probe.Geometry, route.ToNode, route.NextNode, out var exit, out _))
                     return false;
 
                 float ahead = math.max(_config.MinSegmentProgress, speed * _config.LookAheadTime);
@@ -117,7 +117,7 @@ namespace Systems.Navigation
                     route.ClearExit();
                     if (!near || !hasPhysics || !TrySelectExit(position, incoming.Direction, junction,
                             hasThreat, threat, probe, ref route) ||
-                        !TryGetSegment(position, route.ToNode, route.NextNode, out var replacement, out _))
+                        !TryGetSegment(position, probe.Geometry, route.ToNode, route.NextNode, out var replacement, out _))
                         return false;
 
                     route.Changed(true);
@@ -131,7 +131,7 @@ namespace Systems.Navigation
             return false;
         }
 
-        private bool TryGetSegment(float3 position, Entity source, Entity destination,
+        private bool TryGetSegment(float3 position, in MovementCapsule capsule, Entity source, Entity destination,
             out PanicRouteGeometry segment, out PanicPoint to)
         {
             segment = default;
@@ -147,7 +147,7 @@ namespace Systems.Navigation
                 var link = links[i];
                 if (link.Target == destination)
                     return PanicRouteGeometry.TryProject(position, from.Position, to.Position,
-                        link, _config.SafetyMargin, out segment);
+                        link, capsule, _config.SafetyMargin, out segment);
             }
             return false;
         }
@@ -177,7 +177,7 @@ namespace Systems.Navigation
                 if (route.IsExcluded(route.ToNode, link.Target) || !(link.Length > 0f) || !math.isfinite(link.Length) ||
                     !_points.TryGetComponent(link.Target, out var end) ||
                     !PanicRouteGeometry.TryProject(position, junction.Position, end.Position,
-                        link, _config.SafetyMargin, out var outgoing))
+                        link, probe.Geometry, _config.SafetyMargin, out var outgoing))
                     continue;
 
                 float multiplier = link.BaseCost / link.Length;
@@ -263,7 +263,7 @@ namespace Systems.Navigation
                     if (route.IsExcluded(source, link.Target) ||
                         !_points.TryGetComponent(link.Target, out var to) ||
                         !PanicRouteGeometry.TryProject(position, start, to.Position, link,
-                            _config.SafetyMargin, out var segment) ||
+                            probe.Geometry, _config.SafetyMargin, out var segment) ||
                         !segment.TryEntry(route.LateralPreference, _config, out var entry))
                         continue;
 

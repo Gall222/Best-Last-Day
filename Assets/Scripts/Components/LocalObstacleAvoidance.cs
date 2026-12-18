@@ -3,6 +3,8 @@ using Unity.Mathematics;
 
 namespace Components
 {
+    internal enum MovementContext : byte { None = 0, Walking = 1, Panic = 2, Zombie = 3 }
+
     public enum ObstacleAvoidancePhase : byte
     {
         None,
@@ -12,7 +14,7 @@ namespace Components
         Escaping
     }
 
-    public struct CitizenObstacleAvoidance : IComponentData
+    public struct LocalObstacleAvoidance : IComponentData
     {
         public float2 Direction;
         public float CheckRemaining;
@@ -26,6 +28,7 @@ namespace Components
         public float EscapeRemaining;
         public float EscapeCooldown;
         public byte OpenDirections;
+        public byte MovementContext;
 
         public void ResetDirection()
         {

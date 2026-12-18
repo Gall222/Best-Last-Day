@@ -56,12 +56,17 @@ namespace Visuals.Managers
             }
             else
             {
-                _citizenVisualUpdater.Update(
-                    visual,
-                    state.Value,
-                    bodyState,
-                    state.Value == CitizenState.Panic && entityManager.HasComponent<CitizenPanicProgress>(entity) &&
-                    entityManager.GetComponentData<CitizenPanicProgress>(entity).ShowTerrified != 0);
+                var visualState = state.Value;
+                bool showTerrified = false;
+                if ((visualState == CitizenState.Panic || visualState == CitizenState.Walking) &&
+                    entityManager.HasComponent<CitizenNavigation>(entity))
+                {
+                    var navigation = entityManager.GetComponentData<CitizenNavigation>(entity);
+                    showTerrified = visualState == CitizenState.Panic && navigation.ShowTerrified != 0;
+                    if (visualState == CitizenState.Walking && navigation.Recovery.ShowIdle != 0)
+                        visualState = CitizenState.Idle;
+                }
+                _citizenVisualUpdater.Update(visual, visualState, bodyState, showTerrified);
             }
 
             _knockdownReporter.Update(

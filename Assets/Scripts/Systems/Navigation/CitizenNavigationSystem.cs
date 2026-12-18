@@ -14,23 +14,18 @@ namespace Systems.Navigation
     [UpdateAfter(typeof(Systems.State.CitizenObserveSystem))]
     public partial struct CitizenNavigationSystem : ISystem
     {
-        private const float ArrivalDistance = 0.15f;
+        private EntityQuery _walkPoints;
 
         // Радиус обнаружения соседних жителей.
         private const float AvoidanceRadius = 1.2f;
 
-        // Сила отклонения от соседних жителей.
-        private const float AvoidanceStrength = 1.5f;
-
-        private EntityQuery _citizenQuery;
+        private EntityQuery _neighbors;
         
         public void OnCreate(ref SystemState state)
         {
-            _citizenQuery = state.GetEntityQuery(
-                ComponentType.ReadOnly<Citizen>(),
-                ComponentType.ReadOnly<LocalTransform>(),
-                ComponentType.ReadOnly<KnockdownTarget>()
-            );
+            _walkPoints = state.GetEntityQuery(ComponentType.ReadOnly<WalkPoint>());
+            _neighbors = SystemAPI.QueryBuilder().WithAll<LocalTransform, KnockdownTarget, CitizenStateComponent>()
+                .WithAny<Citizen, ZombieTag>().Build();
         }
 
         [BurstCompile]
@@ -40,6 +35,16 @@ namespace Systems.Navigation
             var routes = SystemAPI.GetComponentLookup<CitizenPanicNavigation>(true);
             var panicPoints = SystemAPI.GetComponentLookup<PanicPoint>(true);
             SystemAPI.TryGetSingleton<CitizenPanicConfig>(out var panicConfig);
+            var walkingSettings = SystemAPI.TryGetSingleton<CitizenWalkingConfig>(out var walking)
+                ? walking.Movement : CitizenWalkingConfig.Create();
+            var panicSettings = new LocalMovementSettings
+            {
+                TurnRate = panicConfig.PanicMaxTurnRadiansPerSecond,
+                SafetyMargin = panicConfig.SafetyMargin,
+                ResumeDelay = panicConfig.PanicMovementResumeDelay,
+                Obstacles = panicConfig.Obstacles,
+                Progress = panicConfig.Progress
+            };
 
             // Один раз за кадр получаем физический мир для проверки препятствий.
             var obstacleProbe = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(
@@ -47,7 +52,7 @@ namespace Systems.Navigation
                 ? new MovementObstacleProbe(physicsWorld.CollisionWorld)
                 : MovementObstacleProbe.Disabled;
 
-            var entities = _citizenQuery.ToEntityArray(
+            var entities = _neighbors.ToEntityArray(
                 state.WorldUpdateAllocator
             );
             
@@ -57,17 +62,19 @@ namespace Systems.Navigation
             var neighbourLookup =
                 SystemAPI.GetBufferLookup<WalkPointNeighbour>(true);
 
+            var planner = new CitizenRoutePlanner(pointLookup, neighbourLookup, _walkPoints, state.WorldUpdateAllocator);
+
             // Получаем позиции всех жителей.
-            var transforms = _citizenQuery.ToComponentDataArray<LocalTransform>(
+            var transforms = _neighbors.ToComponentDataArray<LocalTransform>(
                 state.WorldUpdateAllocator
             );
 
-            var knockdownTargets = _citizenQuery.ToComponentDataArray<KnockdownTarget>(
+            var knockdownTargets = _neighbors.ToComponentDataArray<KnockdownTarget>(
                 state.WorldUpdateAllocator
             );
 
             // Создаём пространственную сетку.
-            var grid = new NativeParallelMultiHashMap<int2, CitizenGridEntry>(
+            var grid = new NativeParallelMultiHashMap<int2, NeighborGridEntry>(
                 math.max(1, transforms.Length),
                 state.WorldUpdateAllocator
             );
@@ -76,6 +83,7 @@ namespace Systems.Navigation
                 entities,
                 transforms,
                 knockdownTargets,
+                SystemAPI.GetComponentLookup<CitizenStateComponent>(true),
                 ref grid
             );
 
@@ -94,83 +102,62 @@ namespace Systems.Navigation
                          RefRW<CitizenNavigation>,
                          RefRO<CitizenStateComponent>,
                          RefRO<KnockdownTarget>,
-                         RefRW<CitizenObstacleAvoidance>,
-                         RefRW<CitizenPanicProgress>>().WithEntityAccess())
+                         RefRW<LocalObstacleAvoidance>,
+                         RefRW<MovementProgress>>().WithEntityAccess())
             {
                 CitizenState currentState = citizenState.ValueRO.Value;
                 
                 ref var local = ref obstacles.ValueRW;
                 ref var sample = ref progress.ValueRW;
-                if (currentState != CitizenState.Panic)
+                bool panic = currentState == CitizenState.Panic;
+                var context = panic ? MovementContext.Panic :
+                    currentState == CitizenState.Walking ? MovementContext.Walking : MovementContext.None;
+                bool entering = local.MovementContext != (byte)context;
+                if (entering)
                 {
                     sample = default;
-                    local = default;
+                    local = new LocalObstacleAvoidance { MovementContext = (byte)context };
+                    navigation.ValueRW.ProgressRevision = 0;
+                    navigation.ValueRW.ShowTerrified = 0;
                 }
+                if (currentState == CitizenState.Walking || currentState == CitizenState.Observing)
+                    WalkingRouteRecovery.Tick(ref navigation.ValueRW.Recovery, deltaTime, ref planner);
+                if (context == MovementContext.None)
+                    continue;
+
                 if (knockdownTarget.ValueRO.State != BodyState.Standing)
                 {
-                    if (currentState == CitizenState.Panic)
-                    {
-                        sample.ResetRoute(sample.Revision);
-                        sample.MovingTime = 0f;
-                        if (local.Phase == ObstacleAvoidancePhase.Escaping)
-                            local.ResetDirection();
-                        local.CheckRemaining = -1f;
-                        local.ClearChecks = 0;
-                    }
+                    sample.ResetWindows();
+                    sample.MovingTime = 0f;
+                    if (!panic || local.Phase == ObstacleAvoidancePhase.Escaping)
+                        local.ResetDirection();
+                    local.CheckRemaining = -1f;
+                    local.ClearChecks = 0;
                     continue;
                 }
-                
-                if (currentState != CitizenState.Walking &&
-                    currentState != CitizenState.Panic)
-                    continue;
 
                 float3 currentPosition = transform.ValueRO.Position;
-                float3 targetPosition = navigation.ValueRO.TargetPosition;
-
-                float3 direction = targetPosition - currentPosition;
-                float distance = math.length(direction);
-
-                // Panic handles its own arrival threshold before movement.
-                if (currentState == CitizenState.Walking && distance < ArrivalDistance)
-                {
-                    Entity currentPoint = navigation.ValueRO.CurrentPoint;
-
-                    if (!CitizenRoutePlanner.TryGetNextTarget(
-                            currentPoint,
-                            ref navigation.ValueRW.Random,
-                            navigation.ValueRO.LateralOffset,
-                            ref pointLookup,
-                            ref neighbourLookup,
-                            out Entity nextPoint,
-                            out float3 nextTargetPosition))
-                    {
-                        navigation.ValueRW.RouteEnded = 1;
-                        continue;
-                    }
-
-                    navigation.ValueRW.TargetPosition = nextTargetPosition;
-                    navigation.ValueRW.CurrentPoint = nextPoint;
-                    navigation.ValueRW.RouteEnded = 0;
-                    navigation.ValueRW.PanicTargetSet = 0;
-
+                if (!panic && !WalkingRouteRecovery.CanMove(ref navigation.ValueRW, ref sample, ref local,
+                        ref planner, currentPosition, entity, entering))
                     continue;
-                }
-                float3 avoidance = CitizenAvoidanceCalculator.Calculate(
-                    currentPosition,
-                    targetPosition,
-                    grid
-                );
+
+                float3 targetPosition = navigation.ValueRO.TargetPosition;
+                float3 direction = targetPosition - currentPosition;
+                float3 avoidance = NeighborAvoidanceCalculator.Calculate(
+                    currentPosition, direction, AvoidanceRadius, grid);
 
                 CitizenPanicNavigation route = default;
                 if (currentState == CitizenState.Panic && routes.TryGetComponent(entity, out route) &&
-                    sample.Revision != route.Revision)
+                    navigation.ValueRO.ProgressRevision != route.Revision)
                 {
-                    sample.ResetRoute(route.Revision);
+                    sample.ResetWindows();
+                    navigation.ValueRW.ProgressRevision = route.Revision;
                     if (route.ResetAvoidance != 0)
                         local.ResetDirection();
                 }
 
-                CitizenStepResult step = CitizenMovementController.Move(
+                ref readonly var settings = ref (panic ? ref panicSettings : ref walkingSettings);
+                MovementStepResult step = CitizenMovementController.Move(
                     ref transform.ValueRW,
                     movement.ValueRO,
                     currentState,
@@ -180,19 +167,53 @@ namespace Systems.Navigation
                     route,
                     ref local,
                     (uint)entity.Index,
-                    panicConfig,
+                    settings,
+                    navigation.ValueRO.LateralOffset,
                     obstacleProbe,
                     sample.StationaryTime
                 );
-                if (currentState == CitizenState.Panic && route.Phase != PanicRoutePhase.None)
+                if (!panic || route.Phase != PanicRoutePhase.None)
                 {
-                    PanicProgressEvaluator.Observe(ref sample, step, currentPosition.xz,
-                        transform.ValueRO.Position.xz, deltaTime, movement.ValueRO.RunSpeed, (uint)entity.Index,
-                        local.Phase, route, panicConfig, panicPoints);
+                    ObserveProgress(ref sample, ref navigation.ValueRW, step, currentPosition.xz,
+                        transform.ValueRO.Position.xz, deltaTime, panic ? movement.ValueRO.RunSpeed : movement.ValueRO.Speed,
+                        (uint)entity.Index, local.Phase, route, settings, panicConfig.PanicStationaryAnimationDelay, panicPoints);
                     if (sample.StationaryTime == 0f && step.Actual > 0f)
-                        ObstacleEscapeCalculator.ConfirmProgress(ref local, transform.ValueRO.Position.xz);
+                        ObstacleEscapeCalculator.ConfirmProgress(ref local, transform.ValueRO.Position.xz, obstacleProbe.Geometry);
                 }
             }
+        }
+
+        private static void ObserveProgress(ref MovementProgress sample, ref CitizenNavigation navigation,
+            in MovementStepResult step, float2 start, float2 end, float dt, float speed, uint id,
+            ObstacleAvoidancePhase phase, in CitizenPanicNavigation route, in LocalMovementSettings settings, float stationaryDelay,
+            in ComponentLookup<PanicPoint> points)
+        {
+            bool due = MovementProgressEvaluator.Accumulate(ref sample, step, start, end, dt, speed, id,
+                phase, settings.Progress, settings.ResumeDelay, out var motion);
+            bool panic = route.Phase != PanicRoutePhase.None;
+            if (panic)
+            {
+                if (motion == MotionObservation.Resumed)
+                    navigation.ShowTerrified = 0;
+                else if (motion == MotionObservation.Tracking && sample.StationaryTime >= stationaryDelay)
+                    navigation.ShowTerrified = 1;
+            }
+
+            if (due)
+                MovementProgressEvaluator.EvaluateWindow(ref sample, end, panic ? ProgressAxis(route, points) : default,
+                    speed, phase, settings.Progress);
+
+            if (!panic && motion == MotionObservation.Resumed)
+                navigation.Recovery.ShowIdle = 0;
+        }
+
+        private static float2 ProgressAxis(in CitizenPanicNavigation route, in ComponentLookup<PanicPoint> points)
+        {
+            bool turning = route.Phase == PanicRoutePhase.Turning;
+            Entity from = turning ? route.ToNode : route.FromNode;
+            Entity to = turning ? route.NextNode : route.ToNode;
+            return from != Entity.Null && points.TryGetComponent(from, out var a) &&
+                points.TryGetComponent(to, out var b) ? math.normalizesafe(b.Position.xz - a.Position.xz) : default;
         }
     }
 }

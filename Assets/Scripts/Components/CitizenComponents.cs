@@ -87,6 +87,33 @@ namespace Components
         public Random Random;
         public byte RouteEnded;
         public byte PanicTargetSet;
+        // CitizenNavigationSystem owns the association with the observed route and the visual latch.
+        public byte ProgressRevision;
+        public byte ShowTerrified;
+        public WalkingRecovery Recovery;
+    }
+
+    public enum WalkRouteWait : byte
+    {
+        None,
+        Restore,
+        Alternative,
+        PendingExclusion,
+        Neighbours
+    }
+
+    public struct WalkingRecovery
+    {
+        public Entity FailedPointA;
+        public Entity FailedPointB;
+        public float RemainingA;
+        public float RemainingB;
+        public float RetryRemaining;
+        public WalkRouteWait WaitingForRoute;
+        public byte ShowIdle;
+
+        public readonly bool Excludes(Entity point) =>
+            point != Entity.Null && (point == FailedPointA || point == FailedPointB);
     }
     
     public struct CitizenIdentity : IComponentData
