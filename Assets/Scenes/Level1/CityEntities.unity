@@ -614,6 +614,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Authoring.AgentPerceptionAuthoring
   settings: {fileID: 11400000, guid: 428e6a66c60a61c46be10971c00f576f, type: 2}
+  handDamage: 10
+  handRange: 1
+  handCooldown: 0.5
+  handKnockdownChance: 0.15
 --- !u!4 &445376186
 Transform:
   m_ObjectHideFlags: 0
@@ -1237,6 +1241,14 @@ MonoBehaviour:
   zombieRotationSpeed: 7
   zombieAttackRange: 1
   zombieAttackCooldown: 0.5
+  maxTurnDegreesPerSecond: 180
+  avoidanceRadius: 0.9
+  avoidanceStrength: 0.75
+  minPredictionDistance: 1.5
+  lookAheadTime: 1
+  predictionInterval: 0.25
+  blockedDuration: 2
+  targetExclusionDuration: 5
 --- !u!4 &1177200425
 Transform:
   m_ObjectHideFlags: 0
@@ -1595,11 +1607,13 @@ MonoBehaviour:
   citizenCollisionChance: 0.05
   panicCollisionChance: 0.2
   zombieCollisionChance: 0.3
-  zombieAttackChance: 0.6
+  zombieAttackChance: 0.201
   citizenSusceptibility: 1
   zombieSusceptibility: 1
   citizenRadius: 0.45
   zombieRadius: 0.5
+  minImpactSpeed: 2.2
+  getUpCollisionProtection: 1
   getUpDelay: 3
 --- !u!4 &1505301893
 Transform:

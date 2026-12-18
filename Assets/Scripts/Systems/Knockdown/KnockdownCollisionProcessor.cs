@@ -15,6 +15,8 @@ namespace Systems.Knockdown
             ref KnockdownTarget targetB,
             CitizenState stateA,
             CitizenState stateB,
+            bool fromA,
+            bool fromB,
             bool zombieA,
             bool zombieB,
             in KnockdownConfig config,
@@ -25,7 +27,7 @@ namespace Systems.Knockdown
                 stateB == CitizenState.Panic;
 
             // A сбивает B.
-            bool canAffectB =
+            bool canAffectB = fromA &&
                 KnockdownCollisionCalculator.CanAffectTarget(
                     sourceA.Enabled != 0,
                     targetA.State,
@@ -34,7 +36,7 @@ namespace Systems.Knockdown
                 );
 
             // B сбивает A.
-            bool canAffectA =
+            bool canAffectA = fromB &&
                 KnockdownCollisionCalculator.CanAffectTarget(
                     sourceB.Enabled != 0,
                     targetB.State,

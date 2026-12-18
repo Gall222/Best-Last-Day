@@ -16,6 +16,7 @@ namespace Systems.Knockdown
             ComponentLookup<CitizenStateComponent> stateLookup,
             ComponentLookup<LocalTransform> transformLookup,
             ComponentLookup<ZombieTag> zombieLookup,
+            float stepTime,
             in KnockdownConfig config,
             DynamicBuffer<KnockdownEvent> events)
         {
@@ -25,6 +26,9 @@ namespace Systems.Knockdown
             {
                 var sourceA = sourceLookup[entityA];
                 var targetA = targetLookup[entityA];
+
+                if (targetA.State != BodyState.Standing || sourceA.HasPreviousPosition == 0)
+                    continue;
 
                 float3 positionA3 = transformLookup[entityA].Position;
 
@@ -85,23 +89,15 @@ namespace Systems.Knockdown
                                 continue;
                             }
 
+                            if (targetB.State != BodyState.Standing ||
+                                !KnockdownCollisionCalculator.TryImpact(sourceA, sourceB, positionA, positionB,
+                                    radiusA + radiusB, stepTime, config.MinImpactSpeed, out bool fromA, out bool fromB))
+                                continue;
+
                             var stateA = stateLookup[entityA].Value;
                             var stateB = stateLookup[entityB].Value;
-
-                            bool zombieA =
-                                zombieLookup.HasComponent(entityA);
-
-                            bool zombieB =
-                                zombieLookup.HasComponent(entityB);
-
-                            if (!KnockdownCollisionCalculator.CanCauseKnockdown(
-                                    stateA,
-                                    stateB,
-                                    zombieA,
-                                    zombieB))
-                            {
+                            if (stateA == CitizenState.Dead || stateB == CitizenState.Dead)
                                 continue;
-                            }
 
                             KnockdownCollisionProcessor.ProcessPair(
                                 entityA,
@@ -112,8 +108,10 @@ namespace Systems.Knockdown
                                 ref targetB,
                                 stateA,
                                 stateB,
-                                zombieA,
-                                zombieB,
+                                fromA,
+                                fromB,
+                                zombieLookup.HasComponent(entityA),
+                                zombieLookup.HasComponent(entityB),
                                 config,
                                 events
                             );

@@ -42,22 +42,32 @@ namespace Systems.Knockdown
                    targetCooldown <= 0f;
         }
         
-        public static bool CanCauseKnockdown(
-            CitizenState stateA,
-            CitizenState stateB,
-            bool zombieA,
-            bool zombieB)
+        // Normal speeds are measured along the line of centres at the start of the step.
+        // A new contact requires previous separation, so a failed roll cannot repeat in place.
+        internal static bool TryImpact(in KnockdownSource a, in KnockdownSource b,
+            float2 positionA, float2 positionB, float combinedRadius, float stepTime,
+            float threshold, out bool fromA, out bool fromB)
         {
-            if (stateA == CitizenState.Dead || stateB == CitizenState.Dead)
+            fromA = fromB = false;
+            if (a.HasPreviousPosition == 0 || b.HasPreviousPosition == 0 || stepTime <= 0f)
                 return false;
 
-            bool panicCollision =
-                stateA == CitizenState.Panic ||
-                stateB == CitizenState.Panic;
+            float2 separation = b.PreviousPosition - a.PreviousPosition;
+            float distanceSq = math.lengthsq(separation);
+            if (distanceSq <= combinedRadius * combinedRadius)
+                return false;
 
-            return panicCollision || zombieA || zombieB;
+            float2 normal = separation * math.rsqrt(distanceSq);
+            float speedA = math.dot(positionA - a.PreviousPosition, normal) / stepTime;
+            float speedB = math.dot(positionB - b.PreviousPosition, -normal) / stepTime;
+            if (speedA + speedB < threshold)
+                return false;
+
+            fromA = speedA > 0f && speedA >= threshold;
+            fromB = speedB > 0f && speedB >= threshold;
+            return fromA || fromB;
         }
-        
+
         public static bool IsOverlapping(
             float2 positionA,
             float2 positionB,

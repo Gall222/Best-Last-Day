@@ -44,6 +44,7 @@ namespace Components
         public byte HitPending;
         public byte HitApplied;
         public Entity HitTarget;
+        public Entity KnockdownVictim;
         public float HitDistanceSq;
     }
 

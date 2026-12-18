@@ -94,6 +94,8 @@ namespace Systems.Knockdown
                                 break;
 
                             target.State = BodyState.Standing;
+                            target.CollisionCooldown = math.max(target.CollisionCooldown,
+                                config.GetUpCollisionProtection);
                             target.Timer = 0f;
                             target.GetUpAnimationFinished = 0;
                             break;

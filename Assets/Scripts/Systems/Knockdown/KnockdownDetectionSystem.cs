@@ -12,6 +12,7 @@ namespace Systems.Knockdown
     {
         private EntityQuery _configQuery;
         private EntityQuery _citizenQuery;
+        private float _previousStepTime;
 
         protected override void OnCreate()
         {
@@ -50,12 +51,6 @@ namespace Systems.Knockdown
 
             int entityCount = _citizenQuery.CalculateEntityCount();
 
-            // Создаём пространственную сетку.
-            var grid = new NativeParallelMultiHashMap<int2, Entity>(
-                math.max(1, entityCount),
-                Allocator.Temp
-            );
-
             var sourceLookup =
                 SystemAPI.GetComponentLookup<KnockdownSource>(true);
 
@@ -71,23 +66,31 @@ namespace Systems.Knockdown
             var zombieLookup =
                 SystemAPI.GetComponentLookup<ZombieTag>(true);
 
-            // The collision buffer has just been cleared. Append confirmed hand hits once.
             if (SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var meleeConfig))
             {
-                foreach (var (melee, source, entity) in SystemAPI.Query<RefRO<CitizenMelee>,
+                foreach (var (melee, source, entity) in SystemAPI.Query<RefRW<CitizenMelee>,
                              RefRO<KnockdownSource>>().WithAll<Citizen>().WithEntityAccess())
                 {
                     Entity victim = melee.ValueRO.KnockdownVictim;
-                    if (victim == Entity.Null || source.ValueRO.Enabled == 0 ||
-                        !zombieLookup.HasComponent(victim) || !targetLookup.TryGetComponent(victim, out var body) ||
-                        body.State != BodyState.Standing)
+                    if (victim == Entity.Null)
                         continue;
-
-                    float chance = KnockdownCollisionCalculator.CalculateChance(meleeConfig.KnockdownChance,
-                        source.ValueRO.AttackModifier, body.Susceptibility);
-                    if (chance > 0f)
-                        events.Add(new KnockdownEvent { Source = entity, Target = victim, Chance = chance });
+                    melee.ValueRW.KnockdownVictim = Entity.Null;
+                    if (zombieLookup.HasComponent(victim))
+                        AddAttack(entity, victim, source.ValueRO, meleeConfig.KnockdownChance,
+                            targetLookup, stateLookup, events);
                 }
+            }
+
+            foreach (var (attack, source, entity) in SystemAPI.Query<RefRW<ZombieAttack>,
+                         RefRO<KnockdownSource>>().WithAll<ZombieTag>().WithEntityAccess())
+            {
+                Entity victim = attack.ValueRO.KnockdownVictim;
+                if (victim == Entity.Null)
+                    continue;
+                attack.ValueRW.KnockdownVictim = Entity.Null;
+                if (!zombieLookup.HasComponent(victim))
+                    AddAttack(entity, victim, source.ValueRO, config.ZombieAttackKnockdownChance,
+                        targetLookup, stateLookup, events);
             }
 
             float deltaTime = SystemAPI.Time.DeltaTime;
@@ -107,29 +110,42 @@ namespace Systems.Knockdown
                 );
             }
             
-            if (entityCount < 2)
+            if (entityCount >= 2 && _previousStepTime > 0f)
+            {
+                var grid = new NativeParallelMultiHashMap<int2, Entity>(entityCount, Allocator.Temp);
+                KnockdownSpatialGrid.Build(_citizenQuery, ref grid);
+                KnockdownCollisionDetector.Detect(_citizenQuery, ref grid, sourceLookup, targetLookup,
+                    stateLookup, transformLookup, zombieLookup, _previousStepTime, config, events);
+                grid.Dispose();
+            }
+
+            // Both movement systems run later. Their displacement belongs to this delta time.
+            _previousStepTime = deltaTime;
+            foreach (var (source, transform, body, status) in SystemAPI.Query<RefRW<KnockdownSource>,
+                         RefRO<LocalTransform>, RefRO<KnockdownTarget>, RefRO<CitizenStateComponent>>())
+            {
+                source.ValueRW.PreviousPosition = transform.ValueRO.Position.xz;
+                source.ValueRW.HasPreviousPosition = (byte)(body.ValueRO.State == BodyState.Standing &&
+                    status.ValueRO.Value != CitizenState.Dead ? 1 : 0);
+            }
+        }
+
+        private static void AddAttack(Entity attacker, Entity victim, in KnockdownSource source,
+            float baseChance, in ComponentLookup<KnockdownTarget> bodies,
+            in ComponentLookup<CitizenStateComponent> states, DynamicBuffer<KnockdownEvent> events)
+        {
+            if (source.Enabled == 0 || !bodies.TryGetComponent(victim, out var body) ||
+                body.State != BodyState.Standing || !states.TryGetComponent(victim, out var status) ||
+                status.Value == CitizenState.Dead || states[attacker].Value == CitizenState.Dead)
                 return;
 
-            // Этап 1. Строим пространственную сетку.
-            KnockdownSpatialGrid.Build(
-                _citizenQuery,
-                ref grid
-            );
-
-            // Этап 2. Проверяем соседние ячейки.
-            KnockdownCollisionDetector.Detect(
-                _citizenQuery,
-                ref grid,
-                sourceLookup,
-                targetLookup,
-                stateLookup,
-                transformLookup,
-                zombieLookup,
-                config,
-                events
-            );
-
-            grid.Dispose();
+            float chance = KnockdownCollisionCalculator.CalculateChance(baseChance,
+                source.AttackModifier, body.Susceptibility);
+            if (chance > 0f)
+                events.Add(new KnockdownEvent
+                {
+                    Source = attacker, Target = victim, Chance = chance, FromAttack = 1
+                });
         }
     }
 }

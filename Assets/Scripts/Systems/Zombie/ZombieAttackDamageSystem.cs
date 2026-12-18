@@ -58,6 +58,9 @@ namespace Systems.Zombie
                 );
 
                 healthLookup[targetEntity] = health;
+                // Detection has already run. Deliver this successful hit on its next update.
+                if (attackData.Damage > 0f && health.Current > 0f)
+                    attackData.KnockdownVictim = targetEntity;
             }
         }
     }

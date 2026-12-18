@@ -1,6 +1,7 @@
 ﻿using Components;
 using Unity.Entities;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Authoring
 {
@@ -18,7 +19,9 @@ namespace Authoring
         public float zombieCollisionChance = 0.3f;
 
         [Range(0f, 1f)]
-        public float zombieAttackChance = 0.6f;
+        [FormerlySerializedAs("zombieAttackChance")]
+        [Tooltip("Базовая вероятность сбить цель с ног после успешного удара зомби. Не влияет на вероятность попадания.")]
+        public float zombieAttackKnockdownChance = 0.6f;
 
         [Header("Susceptibility")]
 
@@ -36,6 +39,13 @@ namespace Authoring
         [Min(0.01f)]
         public float zombieRadius = 0.5f;
         
+        [Header("Mechanical impacts")]
+        [Min(0.01f), Tooltip("Minimum inward source speed and relative closing speed in m/s.")]
+        public float minImpactSpeed = 2.2f;
+
+        [Min(0f), Tooltip("Seconds of protection from collisions only after standing up.")]
+        public float getUpCollisionProtection = 1f;
+
         [Header("Get Up")]
 
         [Min(0f)]
@@ -52,7 +62,7 @@ namespace Authoring
                     CitizenCollisionChance = authoring.citizenCollisionChance,
                     PanicCollisionChance = authoring.panicCollisionChance,
                     ZombieCollisionChance = authoring.zombieCollisionChance,
-                    ZombieAttackChance = authoring.zombieAttackChance,
+                    ZombieAttackKnockdownChance = authoring.zombieAttackKnockdownChance,
 
                     CitizenSusceptibility = authoring.citizenSusceptibility,
                     ZombieSusceptibility = authoring.zombieSusceptibility,
@@ -60,7 +70,9 @@ namespace Authoring
                     CitizenRadius = authoring.citizenRadius,
                     ZombieRadius = authoring.zombieRadius,
                     
-                    GetUpDelay = authoring.getUpDelay
+                    GetUpDelay = authoring.getUpDelay,
+                    MinImpactSpeed = Mathf.Max(0.01f, authoring.minImpactSpeed),
+                    GetUpCollisionProtection = Mathf.Max(0f, authoring.getUpCollisionProtection)
                 });
                 
                 AddBuffer<KnockdownEvent>(entity);

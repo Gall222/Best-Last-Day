@@ -1,4 +1,5 @@
 ﻿using Unity.Entities;
+using Unity.Mathematics;
 
 namespace Components
 {
@@ -30,6 +31,10 @@ namespace Components
         public float Radius;
 
         public byte Enabled;
+
+        // Sampled before movement. Never infer an impact from spawn coordinates.
+        internal byte HasPreviousPosition;
+        internal float2 PreviousPosition;
     }
 
     // Компонент объектов, которые могут упасть.
@@ -65,6 +70,7 @@ namespace Components
         public float Chance;
         public LyingPose LyingPose;
         public byte Accepted;
+        public byte FromAttack;
     }
     
     public struct KnockdownConfig : IComponentData
@@ -79,7 +85,7 @@ namespace Components
         public float ZombieCollisionChance;
 
         // Вероятность падения при атаке зомби.
-        public float ZombieAttackChance;
+        public float ZombieAttackKnockdownChance;
 
         // Базовая восприимчивость к падению.
         public float CitizenSusceptibility;
@@ -90,5 +96,7 @@ namespace Components
         public float ZombieRadius;
         
         public float GetUpDelay;
+        public float MinImpactSpeed;
+        public float GetUpCollisionProtection;
     }
 }
