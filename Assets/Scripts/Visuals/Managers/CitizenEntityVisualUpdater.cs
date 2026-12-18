@@ -11,6 +11,7 @@ namespace Visuals.Managers
 {
     public sealed class CitizenEntityVisualUpdater
     {
+        private readonly CitizenAnimationController _animations;
         private readonly CitizenSkinController _skinController;
         private readonly CitizenTransformController _transformController;
         private readonly CitizenVisualUpdater _citizenVisualUpdater;
@@ -22,6 +23,7 @@ namespace Visuals.Managers
             CitizenAnimationController animationController)
         {
             _skinController = skinController;
+            _animations = animationController;
             
             _transformController = new CitizenTransformController();
             _citizenVisualUpdater = new CitizenVisualUpdater(animationController);
@@ -46,6 +48,12 @@ namespace Visuals.Managers
 
             _transformController.UpdateTransform(visual, transform);
 
+            bool fighting = state.Value == CitizenState.Fighting && bodyState.State == BodyState.Standing;
+            if (visual.UpperBodyAttackType != 0 &&
+                (state.Value == CitizenState.Dead ||
+                 (!fighting && visual.UpperBodyAttackType == CitizenAnimatorDriver.HumanHand)))
+                _animations.CancelUpperBodyAttack(visual);
+
             if (entityManager.HasComponent<ZombieTag>(entity))
             {
                 _zombieVisualUpdater.Update(
@@ -58,6 +66,18 @@ namespace Visuals.Managers
             {
                 var visualState = state.Value;
                 bool showTerrified = false;
+                if (fighting && entityManager.HasComponent<CitizenMelee>(entity))
+                {
+                    var swing = entityManager.GetComponentData<CitizenMelee>(entity);
+                    visualState = swing.Moving != 0 ? CitizenState.Walking : CitizenState.Idle;
+                    if (swing.Phase == MeleePhase.Starting || swing.Phase == MeleePhase.Playing)
+                    {
+                        _animations.UpdateHandAttack(visual, ref swing);
+                        entityManager.SetComponentData(entity, swing);
+                    }
+                    else if (visual.UpperBodyAttackType == CitizenAnimatorDriver.HumanHand)
+                        _animations.CancelUpperBodyAttack(visual);
+                }
                 if ((visualState == CitizenState.Panic || visualState == CitizenState.Walking) &&
                     entityManager.HasComponent<CitizenNavigation>(entity))
                 {
@@ -92,6 +112,16 @@ namespace Visuals.Managers
             EntityManager entityManager,
             Entity entity)
         {
+            if (entityManager.HasComponent<CitizenMelee>(entity))
+            {
+                var swing = entityManager.GetComponentData<CitizenMelee>(entity);
+                if (swing.Phase == MeleePhase.Starting || swing.Phase == MeleePhase.Playing)
+                {
+                    swing.Phase = MeleePhase.Finished;
+                    entityManager.SetComponentData(entity, swing);
+                }
+                return;
+            }
             if (!entityManager.HasComponent<ZombieTag>(entity) ||
                 !entityManager.HasComponent<KnockdownTarget>(entity))
                 return;

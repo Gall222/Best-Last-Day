@@ -20,7 +20,7 @@ namespace Systems.Navigation
             ref LocalObstacleAvoidance local,
             uint id,
             in LocalMovementSettings settings, float lateralOffset,
-            in MovementObstacleProbe obstacleProbe, float stationaryTime = 0f)
+            in MovementObstacleProbe obstacleProbe, float stationaryTime = 0f, float stopDistance = 0f)
         {
             MovementStepResult result;
             float3 currentPosition = transform.Position;
@@ -45,7 +45,7 @@ namespace Systems.Navigation
                 Direction = direction,
                 Speed = panic ? movement.RunSpeed : movement.Speed,
                 DeltaTime = deltaTime,
-                MaxDistance = onGraph ? float.PositiveInfinity : distance,
+                MaxDistance = onGraph ? float.PositiveInfinity : math.max(0f, distance - stopDistance),
                 ApproachTarget = !panic,
                 PivotIfBehind = route.Phase == PanicRoutePhase.Entering || !onGraph,
                 TurnRate = settings.TurnRate,

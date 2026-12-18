@@ -103,9 +103,9 @@ namespace Systems
                     if (distanceSq <= detectionRadiusSq)
                         nearbyZombieCount++;
 
-                    // Ищем ближайшую угрозу, если прежняя не сохранилась.
-                    if (nearestThreat == Entity.Null &&
-                        distanceSq < nearestDistanceSq)
+                    // Only a detected, closer zombie can displace a remembered threat.
+                    if (distanceSq <= detectionRadiusSq &&
+                        (nearestThreat == Entity.Null || distanceSq < nearestDistanceSq))
                     {
                         nearestDistanceSq = distanceSq;
                         nearestThreat = zombie;

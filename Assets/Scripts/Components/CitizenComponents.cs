@@ -15,7 +15,8 @@ namespace Components
         SeekingPolice,
         Dead,
         Zombie,
-        Terrified = 9
+        Terrified = 9,
+        Fighting = 10
     }
     
     public enum AgentAction

@@ -106,6 +106,8 @@ namespace Systems.Navigation
                          RefRW<MovementProgress>>().WithEntityAccess())
             {
                 CitizenState currentState = citizenState.ValueRO.Value;
+                if (currentState == CitizenState.Fighting)
+                    continue;
                 
                 ref var local = ref obstacles.ValueRW;
                 ref var sample = ref progress.ValueRW;
@@ -180,6 +182,66 @@ namespace Systems.Navigation
                     if (sample.StationaryTime == 0f && step.Actual > 0f)
                         ObstacleEscapeCalculator.ConfirmProgress(ref local, transform.ValueRO.Position.xz, obstacleProbe.Geometry);
                 }
+            }
+
+            MoveFighters(ref state, grid, walkingSettings, obstacleProbe, deltaTime);
+        }
+
+        // Combat does not require a WalkPoint. Keep all displacement in this system.
+        private void MoveFighters(ref SystemState state, in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid,
+            in LocalMovementSettings walkingSettings, in MovementObstacleProbe obstacleProbe, float deltaTime)
+        {
+            if (!SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var meleeConfig))
+                return;
+            var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
+            foreach (var (transform, movement, melee, status, obstacles, progress, entity) in
+                     SystemAPI.Query<RefRW<LocalTransform>, RefRO<CitizenMovement>, RefRW<CitizenMelee>,
+                         RefRO<CitizenStateComponent>, RefRW<LocalObstacleAvoidance>, RefRW<MovementProgress>>()
+                         .WithAll<Citizen>().WithEntityAccess())
+            {
+                if (status.ValueRO.Value != CitizenState.Fighting)
+                    continue;
+                ref var local = ref obstacles.ValueRW;
+                ref var sample = ref progress.ValueRW;
+                bool pursuing = melee.ValueRO.Phase == MeleePhase.Ready && melee.ValueRO.Target != Entity.Null;
+                if (local.MovementContext != (byte)MovementContext.Melee || !pursuing)
+                {
+                    local = new LocalObstacleAvoidance { MovementContext = (byte)MovementContext.Melee };
+                    sample = default;
+                }
+                if (!pursuing || !positions.TryGetComponent(melee.ValueRO.Target, out var destination))
+                    continue;
+
+                float3 start = transform.ValueRO.Position;
+                float3 direction = destination.Position - start;
+                direction.y = 0f;
+                if (math.lengthsq(direction) <= meleeConfig.Range * meleeConfig.Range)
+                {
+                    if (math.lengthsq(direction) > math.EPSILON)
+                    {
+                        float3 facing = MovementSteering.Steer(transform.ValueRO.Rotation, math.normalize(direction),
+                            walkingSettings.TurnRate * deltaTime, (entity.Index & 1) == 0 ? 1f : -1f);
+                        transform.ValueRW.Rotation = quaternion.LookRotationSafe(facing, math.up());
+                    }
+                    continue;
+                }
+
+                float3 crowd = NeighborAvoidanceCalculator.Calculate(start, direction, AvoidanceRadius,
+                    grid, melee.ValueRO.Target);
+                const float approachFraction = 0.95f;
+                var step = CitizenMovementController.Move(ref transform.ValueRW, movement.ValueRO,
+                    CitizenState.Fighting, start + direction, crowd, deltaTime, default, ref local,
+                    (uint)entity.Index, walkingSettings, 0f, obstacleProbe, sample.StationaryTime,
+                    meleeConfig.Range * approachFraction);
+                melee.ValueRW.Moving = (byte)(step.Actual > 0f ? 1 : 0);
+                float2 end = transform.ValueRO.Position.xz;
+                if (MovementProgressEvaluator.Accumulate(ref sample, step, start.xz, end, deltaTime,
+                        movement.ValueRO.Speed, (uint)entity.Index, local.Phase, walkingSettings.Progress,
+                        walkingSettings.ResumeDelay, out _))
+                    MovementProgressEvaluator.EvaluateWindow(ref sample, end, default, movement.ValueRO.Speed,
+                        local.Phase, walkingSettings.Progress);
+                if (step.Actual > 0f && sample.StationaryTime == 0f)
+                    ObstacleEscapeCalculator.ConfirmProgress(ref local, end, obstacleProbe.Geometry);
             }
         }
 

@@ -72,6 +72,7 @@ namespace Systems
                 
                 ecb.RemoveComponent<Citizen>(entity);
                 ecb.RemoveComponent<CitizenHealth>(entity);
+                ecb.RemoveComponent<CitizenMelee>(entity);
                 ecb.RemoveComponent<CitizenMovement>(entity);
                 if (navigationLookup.HasComponent(entity))
                     ecb.RemoveComponent<CitizenNavigation>(entity);

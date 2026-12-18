@@ -9,6 +9,12 @@ namespace Authoring
     {
         public AgentPerceptionSettings settings;
 
+        [Header("Citizen melee")]
+        [Min(0f)] public float handDamage = 10f;
+        [Min(0.1f)] public float handRange = 1f;
+        [Min(0f)] public float handCooldown = 0.5f;
+        [Range(0f, 1f)] public float handKnockdownChance = 0.15f;
+
         class Baker : Baker<AgentPerceptionAuthoring>
         {
             public override void Bake(AgentPerceptionAuthoring authoring)
@@ -25,6 +31,14 @@ namespace Authoring
                 DependsOn(authoring.settings);
 
                 Entity entity = GetEntity(TransformUsageFlags.None);
+
+                AddComponent(entity, new CitizenMeleeConfig
+                {
+                    Damage = Mathf.Max(0f, authoring.handDamage),
+                    Range = Mathf.Max(0.1f, authoring.handRange),
+                    Cooldown = Mathf.Max(0f, authoring.handCooldown),
+                    KnockdownChance = Mathf.Clamp01(authoring.handKnockdownChance)
+                });
 
                 AddComponent(entity, new AgentPerceptionConfig
                 {

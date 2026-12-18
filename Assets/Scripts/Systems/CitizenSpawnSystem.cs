@@ -46,6 +46,7 @@ namespace Systems
                 ComponentType.ReadWrite<CitizenStateComponent>(),
                 ComponentType.ReadWrite<CitizenMovement>(),
                 ComponentType.ReadWrite<CitizenHealth>(),
+                ComponentType.ReadWrite<CitizenMelee>(),
                 ComponentType.ReadWrite<CitizenNavigation>(),
                 ComponentType.ReadWrite<CitizenPanicNavigation>(),
                 ComponentType.ReadWrite<LocalObstacleAvoidance>(),

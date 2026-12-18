@@ -52,6 +52,7 @@ namespace Systems.Zombie
 
                 ecb.RemoveComponent<Citizen>(entity);
                 ecb.RemoveComponent<CitizenHealth>(entity);
+                ecb.RemoveComponent<CitizenMelee>(entity);
                 ecb.RemoveComponent<CitizenMovement>(entity);
                 ecb.RemoveComponent<InitialZombieTag>(entity);
 

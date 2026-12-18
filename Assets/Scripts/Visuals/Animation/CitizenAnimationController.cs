@@ -90,6 +90,37 @@ namespace Visuals.Animation
             _animatorDriver.Play(visual, animationState);
         }
         
+        public void UpdateHandAttack(CitizenVisualInstance visual, ref CitizenMelee swing)
+        {
+            if (visual == null || visual.Animator == null || !visual.Animator.isActiveAndEnabled)
+            {
+                _animatorDriver.CancelUpperBodyAttack(visual);
+                swing.Phase = MeleePhase.Finished;
+                return;
+            }
+
+            if (swing.Phase == MeleePhase.Starting)
+            {
+                var status = _animatorDriver.UpdateUpperBodyAttackStart(visual, CitizenAnimatorDriver.HumanHand);
+                if (status == CitizenAnimatorDriver.AttackStartStatus.Waiting)
+                    return;
+                swing.Phase = status == CitizenAnimatorDriver.AttackStartStatus.Started
+                    ? MeleePhase.Playing : MeleePhase.Finished;
+            }
+
+            if (swing.Phase != MeleePhase.Playing)
+                return;
+            if (!visual.UpperBodyAttackStarted)
+            {
+                swing.Phase = MeleePhase.Finished;
+                return;
+            }
+            if (swing.HitConsumed == 0 && _animatorDriver.IsUpperBodyAttackHitTime(visual))
+                swing.HitPending = 1;
+            if (_animatorDriver.UpdateUpperBodyAttack(visual))
+                swing.Phase = MeleePhase.Finished;
+        }
+
         public CitizenAnimatorDriver.AttackStartStatus UpdateZombieAttackStart(
             CitizenVisualInstance visual,
             int attackType)
@@ -97,7 +128,7 @@ namespace Visuals.Animation
             return _animatorDriver.UpdateUpperBodyAttackStart(visual, attackType);
         }
 
-        public void CancelZombieAttack(CitizenVisualInstance visual)
+        public void CancelUpperBodyAttack(CitizenVisualInstance visual)
         {
             _animatorDriver.CancelUpperBodyAttack(visual);
         }

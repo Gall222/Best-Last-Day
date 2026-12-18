@@ -15,6 +15,8 @@ namespace Systems
             float deltaTime = SystemAPI.Time.DeltaTime;
 
             bool configured = SystemAPI.TryGetSingleton<AgentPerceptionConfig>(out var config);
+            bool meleeConfigured = SystemAPI.HasSingleton<CitizenMeleeConfig>();
+            var fighters = SystemAPI.GetComponentLookup<CitizenMelee>(true);
             var timers = SystemAPI.GetComponentLookup<CitizenEmotionTimer>(true);
             var movements = SystemAPI.GetComponentLookup<CitizenMovement>(true);
             var zombies = SystemAPI.GetComponentLookup<ZombieTag>(true);
@@ -74,7 +76,7 @@ namespace Systems
                 var previous = currentDecision.Reactions;
                 var reactions = ReactionFlags.None;
                 if (isVictim) reactions |= ReactionFlags.Victim;
-                if (witnessedAttack) reactions |= ReactionFlags.Witness;
+                if (witnessedAttack && !isVictim) reactions |= ReactionFlags.Witness;
                 if (terrified && expired) reactions |= ReactionFlags.TerrifiedExpired;
                 if (!canFlee) reactions |= ReactionFlags.EscapeUnavailable;
 
@@ -87,14 +89,14 @@ namespace Systems
                 if (!urgent && currentDecision.Cooldown > 0f)
                     continue;
 
-                if (inPanic || terrified)
+                if (inPanic && !expired)
                 {
                     // Keep the target even when escape is unavailable so a persistent
                     // threat does not look like a new arrival on every update.
                     currentDecision.Target = perceivedTarget;
                     currentDecision.Action = canFlee ? AgentAction.Panic : AgentAction.None;
                     currentDecision.Cooldown = config.DecisionCooldown;
-                    if (inPanic && changedTarget)
+                    if (changedTarget)
                         currentDecision.Reactions |= ReactionFlags.RedirectPanic;
                     continue;
                 }
@@ -120,8 +122,8 @@ namespace Systems
                     config.PanicLowResistanceWeight +
                     proximity * config.PanicProximityWeight;
 
-                // Реакция на увиденное нападение.
-                if (witnessedAttack)
+                // Perception also marks the victim as a witness. Count one reaction.
+                if (witnessedAttack && !isVictim)
                 {
                     panicScore +=
                         config.WitnessedAttackPanicWeight;
@@ -178,11 +180,9 @@ namespace Systems
                     }
                     else if (config.AttackFalloffDistance > 0f)
                     {
-                        attackDistanceFactor = math.saturate(
-                            1f -
-                            (distance - config.AttackDistance) /
-                            config.AttackFalloffDistance
-                        );
+                        // Willingness to approach falls smoothly across the detection radius.
+                        float excess = (distance - config.AttackDistance) / config.AttackFalloffDistance;
+                        attackDistanceFactor = math.rsqrt(1f + excess);
                     }
                 }
 
@@ -218,24 +218,25 @@ namespace Systems
                     selectedAction = AgentAction.Attack;
                 }
 
-                // Исполнителя атаки жителей пока нет. Сохраняем выбор
-                // лучшей из поддерживаемых безопасных реакций.
-                if (selectedAction == AgentAction.Attack)
+                if (selectedAction == AgentAction.Attack &&
+                    (!meleeConfigured || !fighters.HasComponent(entity)))
                 {
                     selectedAction = panicScore >= observeScore
                         ? AgentAction.Panic
                         : AgentAction.Observe;
                 }
 
-                if (selectedAction == AgentAction.Panic && !canFlee)
+                // At expiry, fight only if Attack wins. Otherwise retain the existing
+                // response to danger, including waiting when flight is unavailable.
+                if ((inPanic || terrified) && selectedAction != AgentAction.Attack)
+                    selectedAction = canFlee ? AgentAction.Panic : AgentAction.None;
+                else if (selectedAction == AgentAction.Panic && !canFlee)
                     selectedAction = AgentAction.Observe;
 
                 // Сохраняем решение.
                 currentDecision.Action = selectedAction;
 
-                currentDecision.Target = selectedAction == AgentAction.None
-                    ? Entity.Null
-                    : perceivedTarget;
+                currentDecision.Target = perceivedTarget;
 
                 currentDecision.Cooldown = config.DecisionCooldown;
 

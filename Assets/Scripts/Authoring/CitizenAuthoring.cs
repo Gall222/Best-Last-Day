@@ -45,6 +45,9 @@ namespace Authoring
                     AddComponent<InitialZombieTag>(entity);
                 
                 AddComponent<Citizen>(entity);
+                AddComponent<CitizenMelee>(entity);
+                AddComponent<LocalObstacleAvoidance>(entity);
+                AddComponent<MovementProgress>(entity);
 
                 AddComponent(entity, new CitizenStateComponent
                 {
@@ -136,8 +139,6 @@ namespace Authoring
 
                     var navigationRandom = Random.CreateFromIndex((uint)(entity.Index + 1));
                     AddComponent(entity, CitizenPanicNavigation.Create(ref navigationRandom));
-                    AddComponent<LocalObstacleAvoidance>(entity);
-                    AddComponent<MovementProgress>(entity);
                     AddComponent(entity, new CitizenNavigation
                     {
                         CurrentPoint = startPoint,

@@ -71,6 +71,25 @@ namespace Systems.Knockdown
             var zombieLookup =
                 SystemAPI.GetComponentLookup<ZombieTag>(true);
 
+            // The collision buffer has just been cleared. Append confirmed hand hits once.
+            if (SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var meleeConfig))
+            {
+                foreach (var (melee, source, entity) in SystemAPI.Query<RefRO<CitizenMelee>,
+                             RefRO<KnockdownSource>>().WithAll<Citizen>().WithEntityAccess())
+                {
+                    Entity victim = melee.ValueRO.KnockdownVictim;
+                    if (victim == Entity.Null || source.ValueRO.Enabled == 0 ||
+                        !zombieLookup.HasComponent(victim) || !targetLookup.TryGetComponent(victim, out var body) ||
+                        body.State != BodyState.Standing)
+                        continue;
+
+                    float chance = KnockdownCollisionCalculator.CalculateChance(meleeConfig.KnockdownChance,
+                        source.ValueRO.AttackModifier, body.Susceptibility);
+                    if (chance > 0f)
+                        events.Add(new KnockdownEvent { Source = entity, Target = victim, Chance = chance });
+                }
+            }
+
             float deltaTime = SystemAPI.Time.DeltaTime;
 
             // Сначала обновляем cooldown всех жителей.

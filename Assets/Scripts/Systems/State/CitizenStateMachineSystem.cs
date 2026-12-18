@@ -40,6 +40,19 @@ namespace Systems.State
 
                 bool inPanic = currentState == CitizenState.Panic;
                 bool terrified = currentState == CitizenState.Terrified;
+                if (currentDecision.Action == AgentAction.Attack &&
+                    IsValidTarget(currentDecision.Target, ref transformLookup))
+                {
+                    if ((inPanic || terrified) && timers.TryGetComponent(entity, out var activeTimer))
+                    {
+                        if (inPanic && activeTimer.RemainingTime > 0f)
+                            continue;
+                        timers[entity] = default;
+                    }
+                    currentState = CitizenState.Fighting;
+                    continue;
+                }
+
                 bool wantsPanic = currentDecision.Action == AgentAction.Panic;
                 if (inPanic || terrified || wantsPanic)
                 {
@@ -89,6 +102,19 @@ namespace Systems.State
                             currentState = CitizenState.Idle;
                     }
                     continue;
+                }
+
+                if (currentState == CitizenState.Fighting)
+                {
+                    currentState = CitizenState.Idle;
+                    if (navigationLookup.TryGetComponent(entity, out var navigation))
+                    {
+                        navigation.Recovery = new WalkingRecovery { WaitingForRoute = WalkRouteWait.Restore };
+                        navigation.CurrentPoint = Entity.Null;
+                        navigation.RouteEnded = 0;
+                        navigationLookup[entity] = navigation;
+                        currentState = CitizenState.Walking;
+                    }
                 }
 
                 if (currentDecision.Action == AgentAction.Observe &&

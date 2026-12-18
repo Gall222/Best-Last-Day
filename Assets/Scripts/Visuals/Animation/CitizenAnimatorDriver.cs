@@ -8,6 +8,10 @@ namespace Visuals.Animation
 {
     public sealed class CitizenAnimatorDriver
     {
+        internal const int HumanHand = 1;
+        private const int AttackLayer = 1;
+        private static readonly int EmptyPath = Animator.StringToHash("UpperBodyAttack.Empty");
+
         public enum AttackStartStatus : byte
         {
             Waiting,
@@ -137,8 +141,8 @@ namespace Visuals.Animation
             if (!visual.UpperBodyAttackRequested &&
                 !visual.UpperBodyAttackStarted)
             {
-                if (animator.IsInTransition(1) ||
-                    animator.GetCurrentAnimatorStateInfo(1).shortNameHash !=
+                if (animator.IsInTransition(AttackLayer) ||
+                    animator.GetCurrentAnimatorStateInfo(AttackLayer).shortNameHash !=
                     AnimatorStateHashes.UpperBodyAttackEmpty ||
                     animator.GetInteger(AnimatorStateHashes.UpperBodyAttack) != 0)
                     return AttackStartStatus.Waiting;
@@ -155,11 +159,14 @@ namespace Visuals.Animation
             if (visual.UpperBodyAttackType != attackType)
                 return AttackStartStatus.Waiting;
 
-            if (!animator.IsInTransition(1) &&
-                animator.GetCurrentAnimatorStateInfo(1).shortNameHash == expectedStateHash)
+            if (!animator.IsInTransition(AttackLayer) &&
+                animator.GetCurrentAnimatorStateInfo(AttackLayer).shortNameHash == expectedStateHash)
             {
                 visual.UpperBodyAttackRequested = false;
                 visual.UpperBodyAttackStarted = true;
+                // HumanHandAttack → Empty tests the parameter at exit time 1.
+                if (attackType == HumanHand)
+                    ResetUpperBodyAttack(visual);
                 return AttackStartStatus.Started;
             }
 
@@ -182,6 +189,10 @@ namespace Visuals.Animation
             if (visual == null)
                 return;
 
+            if (visual.Animator != null && visual.Animator.isActiveAndEnabled && visual.UpperBodyAttackType != 0 &&
+                (visual.Animator.IsInTransition(AttackLayer) ||
+                 visual.Animator.GetCurrentAnimatorStateInfo(AttackLayer).shortNameHash != AnimatorStateHashes.UpperBodyAttackEmpty))
+                visual.Animator.Play(EmptyPath, AttackLayer, 0f);
             ResetUpperBodyAttack(visual);
             visual.UpperBodyAttackRequested = false;
             visual.UpperBodyAttackStarted = false;
@@ -195,19 +206,30 @@ namespace Visuals.Animation
             if (visual == null || visual.Animator == null)
                 return false;
 
-            const int attackLayer = 1;
-
             Animator animator = visual.Animator;
 
             if (!visual.UpperBodyAttackStarted)
                 return false;
 
+            if (visual.UpperBodyAttackType == HumanHand)
+            {
+                if (animator.IsInTransition(AttackLayer))
+                    return false;
+                var current = animator.GetCurrentAnimatorStateInfo(AttackLayer);
+                if (current.shortNameHash != AnimatorStateHashes.UpperBodyAttackEmpty &&
+                    current.normalizedTime < 1f)
+                    return false;
+                // A long frame can skip the exit condition. Never request the same clip again.
+                CancelUpperBodyAttack(visual);
+                return true;
+            }
+
             if (visual.UpperBodyAttackFinishing)
             {
                 AnimatorStateInfo currentState =
-                    animator.GetCurrentAnimatorStateInfo(attackLayer);
+                    animator.GetCurrentAnimatorStateInfo(AttackLayer);
 
-                if (animator.IsInTransition(attackLayer))
+                if (animator.IsInTransition(AttackLayer))
                     return false;
 
                 if (currentState.shortNameHash ==
@@ -224,10 +246,10 @@ namespace Visuals.Animation
             }
 
             AnimatorStateInfo stateInfo =
-                animator.GetCurrentAnimatorStateInfo(attackLayer);
+                animator.GetCurrentAnimatorStateInfo(AttackLayer);
 
             if (IsAttackState(stateInfo, visual.UpperBodyAttackType) &&
-                !animator.IsInTransition(attackLayer) &&
+                !animator.IsInTransition(AttackLayer) &&
                 stateInfo.normalizedTime >= 1f)
             {
                 visual.UpperBodyAttackFinishing = true;
@@ -239,23 +261,26 @@ namespace Visuals.Animation
 
         public bool IsUpperBodyAttackHitTime(CitizenVisualInstance visual)
         {
-            if (visual == null || visual.Animator == null ||
+            if (visual == null || visual.Animator == null || !visual.UpperBodyAttackStarted ||
                 visual.UpperBodyAttackHitReported)
                 return false;
 
-            const int attackLayer = 1;
-
             Animator animator = visual.Animator;
-
-            if (animator.IsInTransition(attackLayer))
+            bool human = visual.UpperBodyAttackType == HumanHand;
+            if (!human && animator.IsInTransition(AttackLayer))
                 return false;
 
-            AnimatorStateInfo stateInfo =
-                animator.GetCurrentAnimatorStateInfo(attackLayer);
+            AnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(AttackLayer);
+            if (!IsAttackState(stateInfo, visual.UpperBodyAttackType))
+                return false;
 
-            if (!visual.UpperBodyAttackStarted ||
-                !IsAttackState(stateInfo, visual.UpperBodyAttackType) ||
-                stateInfo.normalizedTime < 0.5f)
+            float contact = 0.5f;
+            if (human)
+            {
+                int variant = Mathf.Clamp(Mathf.RoundToInt(animator.GetFloat(AnimatorStateHashes.AttackVariant)), 0, 3);
+                contact = Mathf.Clamp01(_variantSettings.humanHandHitTimes[variant]);
+            }
+            if (stateInfo.normalizedTime < contact)
                 return false;
 
             visual.UpperBodyAttackHitReported = true;
@@ -274,7 +299,7 @@ namespace Visuals.Animation
         {
             return attackType switch
             {
-                1 => AnimatorStateHashes.HumanHandAttack,
+                HumanHand => AnimatorStateHashes.HumanHandAttack,
                 100 => AnimatorStateHashes.ZombieHandAttack,
                 101 => AnimatorStateHashes.ZombieNeckBite,
                 _ => 0
@@ -287,7 +312,7 @@ namespace Visuals.Animation
         {
             int variantCount = attackType switch
             {
-                1 => _variantSettings.humanHandAttackVariants,
+                HumanHand => Mathf.Clamp(_variantSettings.humanHandAttackVariants, 1, 4),
                 100 => _variantSettings.zombieHandAttackVariants,
                 _ => 0
             };

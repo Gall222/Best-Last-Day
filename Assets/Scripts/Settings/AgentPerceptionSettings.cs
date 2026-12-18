@@ -67,6 +67,7 @@ namespace Settings
         public float attackLowFearWeight = 0.25f;
 
         [Min(0f)]
+        [Tooltip("Beyond Attack Distance the score scales by 1 / sqrt(1 + extra metres / falloff). Zero disables distant attacks.")]
         public float attackFalloffDistance = 6f;
 
 

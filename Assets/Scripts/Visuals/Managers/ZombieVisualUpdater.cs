@@ -56,7 +56,7 @@ namespace Visuals.Managers
                     visual.UpperBodyAttackFinishing ||
                     visual.UpperBodyAttackRequested)
                 {
-                    _animationController.CancelZombieAttack(visual);
+                    _animationController.CancelUpperBodyAttack(visual);
 
                     attack.State = ZombieAttackState.None;
                     attack.AttackType = 0;
@@ -175,7 +175,7 @@ namespace Visuals.Managers
             ZombieAttack attack,
             CitizenVisualInstance visual)
         {
-            _animationController.CancelZombieAttack(visual);
+            _animationController.CancelUpperBodyAttack(visual);
             attack.State = ZombieAttackState.None;
             attack.AttackType = 0;
             attack.CooldownRemaining = attack.AttackCooldown;
