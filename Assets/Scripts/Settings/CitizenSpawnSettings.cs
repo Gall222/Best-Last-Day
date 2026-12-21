@@ -31,6 +31,14 @@ namespace Settings
         [Min(0.01f)] public float walkingObstacleCheckInterval = Components.CitizenWalkingConfig.DefaultInterval;
         [Min(0.01f)] public float walkingMinObstacleProbeDistance = Components.CitizenWalkingConfig.DefaultDistance;
 
+        [Header("Shelter search")]
+        [Min(0.1f)] public float shelterRetryInterval = Components.CitizenShelterConfig.DefaultRetry;
+        [Min(0.1f)] public float shelterExclusionDuration = Components.CitizenShelterConfig.DefaultExclusion;
+        [Tooltip("Extra distance in metres at one incoming citizen per place.")]
+        [Min(0f)] public float shelterCrowdCost = Components.CitizenShelterConfig.DefaultCrowdCost;
+        [Min(0f)] public float shelterDangerRadius = Components.CitizenShelterConfig.DefaultDangerRadius;
+        [Min(0f)] public float shelterDangerMemory = Components.CitizenShelterConfig.DefaultDangerMemory;
+
         [Header("Health")]
         public float maxHealth = 100f;
 

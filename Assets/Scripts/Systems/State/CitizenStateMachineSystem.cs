@@ -26,7 +26,7 @@ namespace Systems.State
                              RefRW<CitizenStateComponent>,
                              RefRW<CitizenLifeMode>,
                              RefRO<AgentDecision>>()
-                         .WithAll<Citizen>()
+                         .WithAll<Citizen>().WithNone<InsideBuilding>()
                          .WithEntityAccess())
             {
                 ref CitizenState currentState = ref citizenState.ValueRW.Value;

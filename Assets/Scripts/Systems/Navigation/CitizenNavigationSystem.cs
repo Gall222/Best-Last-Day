@@ -25,13 +25,15 @@ namespace Systems.Navigation
         {
             _walkPoints = state.GetEntityQuery(ComponentType.ReadOnly<WalkPoint>());
             _neighbors = SystemAPI.QueryBuilder().WithAll<LocalTransform, KnockdownTarget, CitizenStateComponent>()
-                .WithAny<Citizen, ZombieTag>().Build();
+                .WithAny<Citizen, ZombieTag>().WithNone<InsideBuilding>().Build();
         }
 
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
+            var navigationLookup = SystemAPI.GetComponentLookup<CitizenNavigation>();
+            var entrances = SystemAPI.GetComponentLookup<BuildingEntrance>(true);
             var routes = SystemAPI.GetComponentLookup<CitizenPanicNavigation>(true);
             var panicPoints = SystemAPI.GetComponentLookup<PanicPoint>(true);
             SystemAPI.TryGetSingleton<CitizenPanicConfig>(out var panicConfig);
@@ -90,7 +92,7 @@ namespace Systems.Navigation
             foreach (var (
                          transform,
                          movement,
-                         navigation,
+                         intent,
                          citizenState,
                          knockdownTarget,
                          obstacles,
@@ -99,31 +101,59 @@ namespace Systems.Navigation
                          ) in SystemAPI.Query<
                          RefRW<LocalTransform>,
                          RefRO<CitizenMovement>,
-                         RefRW<CitizenNavigation>,
+                         RefRO<CitizenIntent>,
                          RefRO<CitizenStateComponent>,
                          RefRO<KnockdownTarget>,
                          RefRW<LocalObstacleAvoidance>,
-                         RefRW<MovementProgress>>().WithEntityAccess())
+                         RefRW<MovementProgress>>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 CitizenState currentState = citizenState.ValueRO.Value;
-                if (currentState == CitizenState.Fighting)
-                    continue;
-                
                 ref var local = ref obstacles.ValueRW;
                 ref var sample = ref progress.ValueRW;
+                var plan = intent.ValueRO;
+                BuildingEntrance door = default;
+                bool shelter = currentState == CitizenState.Idle && plan.Type == CitizenIntentType.SeekShelter &&
+                    plan.Suspended == 0 && entrances.TryGetComponent(plan.TargetEntrance, out door) &&
+                    door.Available != 0;
+                if (shelter && door.Contains(transform.ValueRO.Position))
+                {
+                    if (knockdownTarget.ValueRO.State == BodyState.Standing)
+                    {
+                        float3 facing = MovementSteering.Steer(transform.ValueRO.Rotation, door.Inward,
+                            walkingSettings.TurnRate * deltaTime, (entity.Index & 1) == 0 ? 1f : -1f);
+                        transform.ValueRW.Rotation = quaternion.LookRotationSafe(facing, math.up());
+                    }
+                    shelter = false;
+                }
+                // Authoring without a start point has no WalkPoints data, but can still seek shelter.
+                bool hasRoute = navigationLookup.TryGetRefRW(entity, out var navigation);
+                if (currentState == CitizenState.Fighting || (!hasRoute && !shelter))
+                {
+                    if (local.MovementContext == (byte)MovementContext.Shelter)
+                    {
+                        local = default;
+                        sample = default;
+                    }
+                    continue;
+                }
+                CitizenNavigation unused = default;
+                ref var nav = ref (hasRoute ? ref navigation.ValueRW : ref unused);
                 bool panic = currentState == CitizenState.Panic;
-                var context = panic ? MovementContext.Panic :
+                var context = shelter ? MovementContext.Shelter : panic ? MovementContext.Panic :
                     currentState == CitizenState.Walking ? MovementContext.Walking : MovementContext.None;
-                bool entering = local.MovementContext != (byte)context;
+                bool entering = local.MovementContext != (byte)context ||
+                    (shelter && local.ShelterEntrance != plan.TargetEntrance);
                 if (entering)
                 {
                     sample = default;
                     local = new LocalObstacleAvoidance { MovementContext = (byte)context };
-                    navigation.ValueRW.ProgressRevision = 0;
-                    navigation.ValueRW.ShowTerrified = 0;
+                    if (shelter)
+                        local.ShelterEntrance = plan.TargetEntrance;
+                    nav.ProgressRevision = 0;
+                    nav.ShowTerrified = 0;
                 }
                 if (currentState == CitizenState.Walking || currentState == CitizenState.Observing)
-                    WalkingRouteRecovery.Tick(ref navigation.ValueRW.Recovery, deltaTime, ref planner);
+                    WalkingRouteRecovery.Tick(ref nav.Recovery, deltaTime, ref planner);
                 if (context == MovementContext.None)
                     continue;
 
@@ -139,29 +169,34 @@ namespace Systems.Navigation
                 }
 
                 float3 currentPosition = transform.ValueRO.Position;
-                if (!panic && !WalkingRouteRecovery.CanMove(ref navigation.ValueRW, ref sample, ref local,
+                if (!panic && !shelter && !WalkingRouteRecovery.CanMove(ref nav, ref sample, ref local,
                         ref planner, currentPosition, entity, entering))
                     continue;
 
-                float3 targetPosition = navigation.ValueRO.TargetPosition;
+                float3 targetPosition = shelter ? door.ApproachPoint : nav.TargetPosition;
+                if (shelter)
+                    targetPosition.y = currentPosition.y;
                 float3 direction = targetPosition - currentPosition;
                 float3 avoidance = NeighborAvoidanceCalculator.Calculate(
                     currentPosition, direction, AvoidanceRadius, grid);
 
                 CitizenPanicNavigation route = default;
                 if (currentState == CitizenState.Panic && routes.TryGetComponent(entity, out route) &&
-                    navigation.ValueRO.ProgressRevision != route.Revision)
+                    nav.ProgressRevision != route.Revision)
                 {
                     sample.ResetWindows();
-                    navigation.ValueRW.ProgressRevision = route.Revision;
+                    nav.ProgressRevision = route.Revision;
                     if (route.ResetAvoidance != 0)
                         local.ResetDirection();
                 }
 
                 ref readonly var settings = ref (panic ? ref panicSettings : ref walkingSettings);
+                var locomotion = movement.ValueRO;
+                if (shelter)
+                    locomotion.Speed = locomotion.RunSpeed;
                 MovementStepResult step = CitizenMovementController.Move(
                     ref transform.ValueRW,
-                    movement.ValueRO,
+                    locomotion,
                     currentState,
                     targetPosition,
                     avoidance,
@@ -170,14 +205,16 @@ namespace Systems.Navigation
                     ref local,
                     (uint)entity.Index,
                     settings,
-                    navigation.ValueRO.LateralOffset,
+                    nav.LateralOffset,
                     obstacleProbe,
                     sample.StationaryTime
                 );
+                if (shelter)
+                    local.ShelterMoving = (byte)(step.Actual > 0f && !door.Contains(transform.ValueRO.Position) ? 1 : 0);
                 if (!panic || route.Phase != PanicRoutePhase.None)
                 {
-                    ObserveProgress(ref sample, ref navigation.ValueRW, step, currentPosition.xz,
-                        transform.ValueRO.Position.xz, deltaTime, panic ? movement.ValueRO.RunSpeed : movement.ValueRO.Speed,
+                    ObserveProgress(ref sample, ref nav, step, currentPosition.xz,
+                        transform.ValueRO.Position.xz, deltaTime, panic ? locomotion.RunSpeed : locomotion.Speed,
                         (uint)entity.Index, local.Phase, route, settings, panicConfig.PanicStationaryAnimationDelay, panicPoints);
                     if (sample.StationaryTime == 0f && step.Actual > 0f)
                         ObstacleEscapeCalculator.ConfirmProgress(ref local, transform.ValueRO.Position.xz, obstacleProbe.Geometry);
@@ -197,7 +234,7 @@ namespace Systems.Navigation
             foreach (var (transform, movement, melee, status, obstacles, progress, entity) in
                      SystemAPI.Query<RefRW<LocalTransform>, RefRO<CitizenMovement>, RefRW<CitizenMelee>,
                          RefRO<CitizenStateComponent>, RefRW<LocalObstacleAvoidance>, RefRW<MovementProgress>>()
-                         .WithAll<Citizen>().WithEntityAccess())
+                         .WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 if (status.ValueRO.Value != CitizenState.Fighting)
                     continue;

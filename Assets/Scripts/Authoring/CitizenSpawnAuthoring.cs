@@ -45,6 +45,9 @@ namespace Authoring
                     walking = CitizenWalkingConfig.Create();
                 }
                 AddComponent(entity, new CitizenWalkingConfig { Movement = walking });
+                AddComponent(entity, CitizenShelterConfig.Create(settings.shelterRetryInterval,
+                    settings.shelterExclusionDuration, settings.shelterCrowdCost,
+                    settings.shelterDangerRadius, settings.shelterDangerMemory));
 
                 AddComponent(entity, new CitizenSpawnConfig
                 {

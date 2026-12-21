@@ -22,6 +22,18 @@ namespace Components
         public byte CanShelter;
     }
 
+    public struct InsideBuilding : IComponentData
+    {
+        public Entity Building;
+        public Entity Entrance;
+    }
+
+    // One-shot request. Null selects the original entrance.
+    public struct BuildingExitRequest : IComponentData
+    {
+        public Entity Entrance;
+    }
+
     public struct BuildingEntrance : IComponentData
     {
         public Hash128 EntranceId;
@@ -32,5 +44,14 @@ namespace Components
         public float Depth;
         public float3 ApproachPoint;
         public byte Available;
+
+        public readonly float3 Inward => -math.forward(Rotation);
+
+        public readonly bool Contains(float3 position)
+        {
+            float3 local = math.rotate(math.inverse(Rotation), position - Position);
+            return math.abs(local.x) <= Width * 0.5f && math.abs(local.z) <= Depth * 0.5f &&
+                   math.abs(local.y) <= CitizenShelterConfig.HeightTolerance;
+        }
     }
 }

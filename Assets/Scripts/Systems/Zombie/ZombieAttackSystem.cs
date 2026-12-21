@@ -32,7 +32,7 @@ namespace Systems.Zombie
                              RefRO<ZombieTarget>,
                              RefRO<LocalTransform>,
                              RefRO<KnockdownTarget>>()
-                         .WithAll<ZombieTag>()
+                         .WithAll<ZombieTag>().WithNone<InsideBuilding>()
                          .WithEntityAccess())
             {
                 if (knockdown.ValueRO.State != BodyState.Standing)
@@ -58,7 +58,7 @@ namespace Systems.Zombie
 
                 Entity targetEntity = target.ValueRO.Target;
 
-                if (targetEntity == Entity.Null ||
+                if (targetEntity == Entity.Null || SystemAPI.HasComponent<InsideBuilding>(targetEntity) ||
                     !stateLookup.HasComponent(targetEntity) ||
                     !transformLookup.HasComponent(targetEntity))
                     continue;

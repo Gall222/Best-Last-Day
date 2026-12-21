@@ -59,7 +59,7 @@ namespace Systems.State
                              RefRW<CitizenPanicNavigation>,
                              RefRO<KnockdownTarget>,
                              RefRO<CitizenMovement>>()
-                         .WithAll<Citizen>().WithEntityAccess())
+                         .WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 if (!configured || citizenState.ValueRO.Value != CitizenState.Panic)
                 {

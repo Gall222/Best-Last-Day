@@ -1,0 +1,220 @@
+using Components;
+using Systems.Movement;
+using Systems.Zombie;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Physics;
+using Unity.Transforms;
+
+namespace Systems
+{
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(ZombieAttackDamageSystem))]
+    [UpdateAfter(typeof(CitizenReviveSystem))]
+    public partial struct BuildingAccessSystem : ISystem
+    {
+        private const float FacingDot = 0.99f;
+        private EntityQuery _residents;
+        private EntityQuery _street;
+
+        public void OnCreate(ref SystemState state)
+        {
+            _residents = SystemAPI.QueryBuilder().WithAll<InsideBuilding, CitizenStateComponent>().Build();
+            _street = SystemAPI.QueryBuilder().WithAll<LocalTransform, KnockdownTarget, CitizenStateComponent>()
+                .WithAny<Citizen, ZombieTag>().WithNone<InsideBuilding>().Build();
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            // Without a collision world we cannot establish safe passage.
+            if (!SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics))
+                return;
+
+            var em = state.EntityManager;
+            using var commands = new EntityCommandBuffer(Allocator.Temp);
+            var population = BuildingPopulation.Collect(em, _residents);
+            using var engaged = new NativeHashSet<Entity>(1, Allocator.Temp);
+            foreach (var (attack, target) in SystemAPI.Query<RefRO<ZombieAttack>, RefRO<ZombieTarget>>()
+                         .WithAll<ZombieTag>().WithNone<InsideBuilding>())
+            {
+                if (attack.ValueRO.State != ZombieAttackState.None)
+                    engaged.Add(target.ValueRO.Target);
+                if (attack.ValueRO.HitPending != 0)
+                    engaged.Add(attack.ValueRO.HitTarget);
+                if (attack.ValueRO.KnockdownVictim != Entity.Null)
+                    engaged.Add(attack.ValueRO.KnockdownVictim);
+            }
+
+            var doors = SystemAPI.GetComponentLookup<BuildingEntrance>(true);
+            var buildings = SystemAPI.GetComponentLookup<Building>(true);
+            if (!SystemAPI.TryGetSingleton<CitizenShelterConfig>(out var config))
+                config = CitizenShelterConfig.Create();
+
+            foreach (var (intent, status, body, transform, health, life, entity) in
+                     SystemAPI.Query<RefRW<CitizenIntent>, RefRO<CitizenStateComponent>, RefRO<KnockdownTarget>,
+                         RefRO<LocalTransform>, RefRO<CitizenHealth>, RefRO<CitizenLifeMode>>()
+                         .WithAll<Citizen>().WithNone<InsideBuilding, ZombieTag>().WithEntityAccess())
+            {
+                ref var plan = ref intent.ValueRW;
+                if (plan.Type != CitizenIntentType.SeekShelter || plan.Suspended != 0 ||
+                    life.ValueRO.Value != LifeMode.Survival || status.ValueRO.Value != CitizenState.Idle ||
+                    health.ValueRO.Current <= 0f || body.ValueRO.State != BodyState.Standing ||
+                    !doors.TryGetComponent(plan.TargetEntrance, out var door) || door.Available == 0 ||
+                    !buildings.TryGetComponent(door.Building, out var building) || building.CanShelter == 0 ||
+                    !door.Contains(transform.ValueRO.Position) || engaged.Contains(entity))
+                    continue;
+
+                population.TryGetValue(door.Building, out var count);
+                if (count.Humans >= building.Capacity)
+                {
+                    plan = default; // Next intent update sees the winner at either entrance.
+                    continue;
+                }
+
+                if (math.dot(math.forward(transform.ValueRO.Rotation), door.Inward) < FacingDot ||
+                    HasReaction(em, entity))
+                    continue;
+
+                float3 position = transform.ValueRO.Position;
+                float3 approach = door.ApproachPoint;
+                approach.y = position.y;
+                var probe = new MovementObstacleProbe(physics.CollisionWorld);
+                if (!Clear(physics.CollisionWorld, approach) || !Clear(physics.CollisionWorld, position) ||
+                    probe.TryProbe(position, math.normalizesafe(approach.xz - position.xz),
+                        math.distance(approach.xz, position.xz), out _, out _))
+                {
+                    plan = new CitizenIntent { Type = CitizenIntentType.SeekShelter,
+                        ExcludedEntrance = plan.TargetEntrance, ExclusionRemaining = config.ExclusionDuration };
+                    continue;
+                }
+
+                commands.AddComponent(entity, new InsideBuilding { Building = door.Building, Entrance = plan.TargetEntrance });
+                plan = default;
+                ClearStreetState(em, entity, commands);
+                // Include deferred admissions immediately, across every door of this building.
+                count.Humans++;
+                population[door.Building] = count;
+            }
+
+            population.Dispose();
+            ProcessExits(ref state, commands, doors, buildings, physics.CollisionWorld, config);
+            if (!commands.IsEmpty)
+                commands.Playback(em);
+        }
+
+        private static bool HasReaction(EntityManager em, Entity entity)
+        {
+            if (em.HasComponent<AgentDecision>(entity) &&
+                em.GetComponentData<AgentDecision>(entity).Action != AgentAction.None)
+                return true;
+            if (!em.HasComponent<CitizenMelee>(entity))
+                return false;
+            var swing = em.GetComponentData<CitizenMelee>(entity);
+            return swing.HitPending != 0 || swing.Phase == MeleePhase.Starting || swing.Phase == MeleePhase.Playing;
+        }
+
+        private static void ClearStreetState(EntityManager em, Entity entity, EntityCommandBuffer commands)
+        {
+            if (em.HasComponent<CitizenNavigation>(entity))
+            {
+                var nav = em.GetComponentData<CitizenNavigation>(entity);
+                commands.SetComponent(entity, new CitizenNavigation { Random = nav.Random, LateralOffset = nav.LateralOffset });
+            }
+            if (em.HasComponent<CitizenPanicNavigation>(entity))
+            {
+                var route = em.GetComponentData<CitizenPanicNavigation>(entity);
+                route.EndPanic();
+                commands.SetComponent(entity, route);
+            }
+            if (em.HasComponent<CitizenMelee>(entity))
+            {
+                var melee = em.GetComponentData<CitizenMelee>(entity);
+                melee.EndSwing(melee.Cooldown);
+                commands.SetComponent(entity, melee);
+            }
+            if (em.HasComponent<AgentDecision>(entity)) commands.SetComponent(entity, default(AgentDecision));
+            if (em.HasComponent<AgentPerception>(entity)) commands.SetComponent(entity, default(AgentPerception));
+            if (em.HasComponent<MovementProgress>(entity)) commands.SetComponent(entity, default(MovementProgress));
+            if (em.HasComponent<LocalObstacleAvoidance>(entity)) commands.SetComponent(entity, default(LocalObstacleAvoidance));
+            if (em.HasComponent<KnockdownSource>(entity))
+            {
+                var source = em.GetComponentData<KnockdownSource>(entity);
+                source.HasPreviousPosition = 0;
+                commands.SetComponent(entity, source);
+            }
+        }
+
+        private static bool Clear(in CollisionWorld world, float3 position)
+        {
+            var body = MovementCapsule.Default;
+            return !world.CheckCapsule(position + math.up() * (body.Radius + body.GroundClearance),
+                position + math.up() * (body.Height - body.Radius), body.Radius,
+                CollisionFilter.Default, QueryInteraction.IgnoreTriggers);
+        }
+
+        private void ProcessExits(ref SystemState state, EntityCommandBuffer commands,
+            in ComponentLookup<BuildingEntrance> doors, in ComponentLookup<Building> buildings,
+            in CollisionWorld world, in CitizenShelterConfig config)
+        {
+            var em = state.EntityManager;
+            using var used = new NativeList<float3>(Allocator.Temp);
+            foreach (var (request, inside, transform, body, status, entity) in
+                     SystemAPI.Query<RefRO<BuildingExitRequest>, RefRO<InsideBuilding>, RefRO<LocalTransform>,
+                         RefRO<KnockdownTarget>, RefRO<CitizenStateComponent>>().WithEntityAccess())
+            {
+                commands.RemoveComponent<BuildingExitRequest>(entity);
+                var exit = request.ValueRO.Entrance == Entity.Null ? inside.ValueRO.Entrance : request.ValueRO.Entrance;
+                if (!doors.TryGetComponent(exit, out var door) || door.Available == 0 ||
+                    door.Building != inside.ValueRO.Building || !buildings.HasComponent(door.Building) ||
+                    body.ValueRO.State != BodyState.Standing || status.ValueRO.Value == CitizenState.Dead ||
+                    (em.HasComponent<CitizenHealth>(entity) && em.GetComponentData<CitizenHealth>(entity).Current <= 0f) ||
+                    (em.HasComponent<ZombieHealth>(entity) && em.GetComponentData<ZombieHealth>(entity).Current <= 0f))
+                    continue;
+
+                var outside = transform.ValueRO;
+                outside.Position = door.ApproachPoint;
+                outside.Position.y = transform.ValueRO.Position.y;
+                outside.Rotation = door.Rotation;
+                if (!door.Contains(outside.Position) || !Clear(world, outside.Position) ||
+                    !SpaceForExit(em, outside.Position, used))
+                    continue;
+
+                used.Add(outside.Position);
+                // Only residents are relocated, after both street movement systems have finished.
+                commands.SetComponent(entity, outside);
+                commands.RemoveComponent<InsideBuilding>(entity);
+                if (em.HasComponent<ZombieAttack>(entity))
+                {
+                    // A virtual resident must never deliver a deferred street hit on exit.
+                    var attack = em.GetComponentData<ZombieAttack>(entity);
+                    attack.State = ZombieAttackState.None;
+                    attack.HitPending = attack.HitApplied = 0;
+                    attack.HitTarget = attack.KnockdownVictim = Entity.Null;
+                    commands.SetComponent(entity, attack);
+                }
+                if (em.HasComponent<CitizenIntent>(entity))
+                    commands.SetComponent(entity, new CitizenIntent { RetryRemaining = config.RetryInterval,
+                        ExcludedEntrance = exit, ExclusionRemaining = config.ExclusionDuration });
+            }
+        }
+
+        private bool SpaceForExit(EntityManager em, float3 position, NativeList<float3> used)
+        {
+            float radius = MovementCapsule.Default.Radius;
+            foreach (var other in used)
+                if (math.distance(other.xz, position.xz) < 2f * radius)
+                    return false;
+            using var street = _street.ToEntityArray(Allocator.Temp);
+            foreach (var other in street)
+            {
+                if (em.GetComponentData<CitizenStateComponent>(other).Value == CitizenState.Dead)
+                    continue;
+                float distance = math.distance(em.GetComponentData<LocalTransform>(other).Position.xz, position.xz);
+                if (distance < radius + math.max(radius, em.GetComponentData<KnockdownTarget>(other).Radius))
+                    return false;
+            }
+            return true;
+        }
+    }
+}

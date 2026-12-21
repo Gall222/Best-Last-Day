@@ -26,7 +26,7 @@ namespace Systems.Zombie
                 SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
 
             foreach (var attack in SystemAPI.Query<RefRW<ZombieAttack>>()
-                         .WithAll<ZombieTag>())
+                         .WithAll<ZombieTag>().WithNone<InsideBuilding>())
             {
                 ref ZombieAttack attackData = ref attack.ValueRW;
 
@@ -42,7 +42,7 @@ namespace Systems.Zombie
                 attackData.HitTarget = Entity.Null;
                 attackData.HitDistanceSq = 0f;
 
-                if (targetEntity == Entity.Null ||
+                if (targetEntity == Entity.Null || SystemAPI.HasComponent<InsideBuilding>(targetEntity) ||
                     !healthLookup.HasComponent(targetEntity) ||
                     !stateLookup.HasComponent(targetEntity))
                     continue;

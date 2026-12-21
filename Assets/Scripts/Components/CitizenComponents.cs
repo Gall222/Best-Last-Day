@@ -183,6 +183,9 @@ namespace Components
         // Является ли этот житель непосредственной жертвой.
         public byte IsAttackVictim;
         public byte SightInitialized;
+        public float2 LastSeenThreatPosition;
+        public float ThreatSightAge;
+        public byte HasThreatSighting;
     }
     
     public struct AgentEquipment : IComponentData

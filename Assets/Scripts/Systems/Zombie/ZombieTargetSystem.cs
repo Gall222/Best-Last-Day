@@ -27,7 +27,8 @@ namespace Systems.Zombie
                 ComponentType.ReadOnly<CitizenHealth>(),
                 ComponentType.ReadOnly<CitizenStateComponent>(),
                 ComponentType.ReadOnly<LocalTransform>(),
-                ComponentType.ReadOnly<KnockdownTarget>()
+                ComponentType.ReadOnly<KnockdownTarget>(),
+                ComponentType.Exclude<InsideBuilding>()
             );
 
             state.RequireForUpdate<ZombieTarget>();
@@ -63,7 +64,7 @@ namespace Systems.Zombie
                      SystemAPI.Query<RefRW<ZombieTarget>, RefRO<LocalTransform>, RefRO<ZombieAttack>,
                          RefRO<KnockdownTarget>, RefRO<LocalObstacleAvoidance>, RefRO<MovementProgress>,
                          DynamicBuffer<ZombieTargetExclusion>>()
-                         .WithAll<ZombieTag>())
+                         .WithAll<ZombieTag>().WithNone<InsideBuilding>())
             {
                 ref var pursuit = ref target.ValueRW;
                 var origin = transform.ValueRO.Position;
@@ -72,6 +73,12 @@ namespace Systems.Zombie
                 bool escaping = standing && local.ValueRO.Phase == ObstacleAvoidancePhase.Escaping;
                 bool blocked = standing && !escaping && progress.ValueRO.Blocked != 0;
                 Entity victim = pursuit.Target;
+
+                if (victim != Entity.Null && SystemAPI.HasComponent<InsideBuilding>(victim))
+                {
+                    pursuit = default;
+                    victim = Entity.Null;
+                }
 
                 // Between broad searches only validate the current victim.
                 bool visible = false;

@@ -3,7 +3,7 @@ using Unity.Mathematics;
 
 namespace Components
 {
-    internal enum MovementContext : byte { None = 0, Walking = 1, Panic = 2, Zombie = 3, Melee = 4 }
+    internal enum MovementContext : byte { None = 0, Walking = 1, Panic = 2, Zombie = 3, Melee = 4, Shelter = 5 }
 
     public enum ObstacleAvoidancePhase : byte
     {
@@ -29,6 +29,8 @@ namespace Components
         public float EscapeCooldown;
         public byte OpenDirections;
         public byte MovementContext;
+        public Entity ShelterEntrance;
+        public byte ShelterMoving;
 
         public void ResetDirection()
         {

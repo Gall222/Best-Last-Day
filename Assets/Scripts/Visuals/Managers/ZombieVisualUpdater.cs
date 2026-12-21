@@ -113,6 +113,7 @@ namespace Visuals.Managers
 
                         if (targetEntity != Entity.Null &&
                             entityManager.Exists(targetEntity) &&
+                            !entityManager.HasComponent<InsideBuilding>(targetEntity) &&
                             entityManager.HasComponent<LocalTransform>(
                                 targetEntity
                             ))

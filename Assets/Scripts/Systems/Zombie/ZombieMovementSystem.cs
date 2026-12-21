@@ -22,7 +22,7 @@ namespace Systems.Zombie
             _nodes = state.GetEntityQuery(ComponentType.ReadOnly<PanicPoint>(),
                 ComponentType.ReadOnly<PanicPointConnection>());
             _neighbors = SystemAPI.QueryBuilder().WithAll<LocalTransform, KnockdownTarget, CitizenStateComponent>()
-                .WithAny<Citizen, ZombieTag>().Build();
+                .WithAny<Citizen, ZombieTag>().WithNone<InsideBuilding>().Build();
         }
 
         private NativeParallelMultiHashMap<int2, NeighborGridEntry> BuildGrid(ref SystemState state)
@@ -32,7 +32,7 @@ namespace Systems.Zombie
 
             // Revived zombies retain CitizenDeathProgress. Only the current state determines death.
             foreach (var (position, body, status, entity) in SystemAPI.Query<RefRO<LocalTransform>,
-                         RefRO<KnockdownTarget>, RefRO<CitizenStateComponent>>().WithAny<Citizen, ZombieTag>().WithEntityAccess())
+                         RefRO<KnockdownTarget>, RefRO<CitizenStateComponent>>().WithAny<Citizen, ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 if (status.ValueRO.Value == CitizenState.Dead)
                     continue;
@@ -75,7 +75,7 @@ namespace Systems.Zombie
             foreach (var (transform, movement, target, attack, knockdown, obstacles, progress, entity)
                      in SystemAPI.Query<RefRW<LocalTransform>, RefRW<ZombieMovement>, RefRO<ZombieTarget>,
                              RefRO<ZombieAttack>, RefRO<KnockdownTarget>, RefRW<LocalObstacleAvoidance>,
-                             RefRW<MovementProgress>>().WithAll<ZombieTag>().WithEntityAccess())
+                             RefRW<MovementProgress>>().WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 ref var local = ref obstacles.ValueRW;
                 ref var sample = ref progress.ValueRW;

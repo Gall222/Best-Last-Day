@@ -37,7 +37,8 @@ namespace Systems.Knockdown
 
                 Entity target = knockdownEvent.Target;
 
-                if (!EntityManager.Exists(target))
+                if (!EntityManager.Exists(target) || EntityManager.HasComponent<InsideBuilding>(target) ||
+                    EntityManager.HasComponent<InsideBuilding>(knockdownEvent.Source))
                     continue;
 
                 if (!EntityManager.HasComponent<KnockdownTarget>(target))

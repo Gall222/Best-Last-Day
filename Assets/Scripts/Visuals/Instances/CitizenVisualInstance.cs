@@ -26,6 +26,7 @@ namespace Visuals.Instances
         public float3 LastEntityPosition;
         public bool HasPreviousEntityPosition;
         public bool IsExternal;
+        public bool HiddenIndoors;
         public bool UpperBodyAttackHitReported;
 
         public sealed class SkinMaterialSlot

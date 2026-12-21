@@ -112,6 +112,20 @@ namespace Visuals.Managers
             {
                 _activeEntities.Add(entity);
 
+                if (_entityManager.HasComponent<InsideBuilding>(entity))
+                {
+                    // Keep both registered and pending models. No animation events while indoors.
+                    if (_visuals.TryGetValue(entity, out var model) || _pendingVisuals.TryGetValue(entity, out model))
+                    {
+                        if (model.GameObject != null && model.GameObject.activeSelf)
+                        {
+                            model.GameObject.SetActive(false);
+                            model.HiddenIndoors = true;
+                        }
+                    }
+                    continue;
+                }
+
                 UpdateCitizen(entity);
             }
 
@@ -145,6 +159,14 @@ namespace Visuals.Managers
 
                 _skinController.Initialize(visual);
                 _visuals.Add(entity, visual);
+            }
+
+            if (visual.HiddenIndoors)
+            {
+                visual.HiddenIndoors = false;
+                visual.HasPreviousEntityPosition = false;
+                visual.LastAnimationState = visual.LastBodyAnimationState = -1;
+                visual.GameObject.SetActive(true);
             }
 
             _entityVisualUpdater.Update(

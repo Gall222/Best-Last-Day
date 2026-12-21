@@ -86,6 +86,13 @@ namespace Visuals.Managers
                     if (visualState == CitizenState.Walking && navigation.Recovery.ShowIdle != 0)
                         visualState = CitizenState.Idle;
                 }
+                if (state.Value == CitizenState.Idle && bodyState.State == BodyState.Standing &&
+                    entityManager.HasComponent<LocalObstacleAvoidance>(entity))
+                {
+                    var local = entityManager.GetComponentData<LocalObstacleAvoidance>(entity);
+                    if (local.MovementContext == (byte)MovementContext.Shelter && local.ShelterMoving != 0)
+                        visualState = CitizenState.Panic; // Existing SlowRun clip, visual only.
+                }
                 _citizenVisualUpdater.Update(visual, visualState, bodyState, showTerrified);
             }
 

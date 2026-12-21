@@ -25,7 +25,8 @@ namespace Systems.Knockdown
                 ComponentType.ReadOnly<KnockdownSource>(),
                 ComponentType.ReadWrite<KnockdownTarget>(),
                 ComponentType.ReadOnly<CitizenStateComponent>(),
-                ComponentType.ReadOnly<LocalTransform>()
+                ComponentType.ReadOnly<LocalTransform>(),
+                ComponentType.Exclude<InsideBuilding>()
             );
 
             RequireForUpdate(_configQuery);
@@ -69,26 +70,26 @@ namespace Systems.Knockdown
             if (SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var meleeConfig))
             {
                 foreach (var (melee, source, entity) in SystemAPI.Query<RefRW<CitizenMelee>,
-                             RefRO<KnockdownSource>>().WithAll<Citizen>().WithEntityAccess())
+                             RefRO<KnockdownSource>>().WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
                 {
                     Entity victim = melee.ValueRO.KnockdownVictim;
                     if (victim == Entity.Null)
                         continue;
                     melee.ValueRW.KnockdownVictim = Entity.Null;
-                    if (zombieLookup.HasComponent(victim))
+                    if (!SystemAPI.HasComponent<InsideBuilding>(victim) && zombieLookup.HasComponent(victim))
                         AddAttack(entity, victim, source.ValueRO, meleeConfig.KnockdownChance,
                             targetLookup, stateLookup, events);
                 }
             }
 
             foreach (var (attack, source, entity) in SystemAPI.Query<RefRW<ZombieAttack>,
-                         RefRO<KnockdownSource>>().WithAll<ZombieTag>().WithEntityAccess())
+                         RefRO<KnockdownSource>>().WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 Entity victim = attack.ValueRO.KnockdownVictim;
                 if (victim == Entity.Null)
                     continue;
                 attack.ValueRW.KnockdownVictim = Entity.Null;
-                if (!zombieLookup.HasComponent(victim))
+                if (!SystemAPI.HasComponent<InsideBuilding>(victim) && !zombieLookup.HasComponent(victim))
                     AddAttack(entity, victim, source.ValueRO, config.ZombieAttackKnockdownChance,
                         targetLookup, stateLookup, events);
             }
@@ -102,7 +103,7 @@ namespace Systems.Knockdown
                              KnockdownSource,
                              CitizenStateComponent,
                              LocalTransform
-                         >())
+                         >().WithNone<InsideBuilding>())
             {
                 target.ValueRW.CollisionCooldown = math.max(
                     0f,
@@ -122,7 +123,7 @@ namespace Systems.Knockdown
             // Both movement systems run later. Their displacement belongs to this delta time.
             _previousStepTime = deltaTime;
             foreach (var (source, transform, body, status) in SystemAPI.Query<RefRW<KnockdownSource>,
-                         RefRO<LocalTransform>, RefRO<KnockdownTarget>, RefRO<CitizenStateComponent>>())
+                         RefRO<LocalTransform>, RefRO<KnockdownTarget>, RefRO<CitizenStateComponent>>().WithNone<InsideBuilding>())
             {
                 source.ValueRW.PreviousPosition = transform.ValueRO.Position.xz;
                 source.ValueRW.HasPreviousPosition = (byte)(body.ValueRO.State == BodyState.Standing &&

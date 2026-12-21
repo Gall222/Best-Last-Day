@@ -14,7 +14,7 @@ namespace Systems.State
             float deltaTime = SystemAPI.Time.DeltaTime;
             foreach (var (citizenState, timer) in SystemAPI.Query<
                          RefRO<CitizenStateComponent>, RefRW<CitizenEmotionTimer>>()
-                         .WithAll<Citizen>().WithNone<ZombieTag>())
+                         .WithAll<Citizen>().WithNone<ZombieTag, InsideBuilding>())
             {
                 var emotion = citizenState.ValueRO.Value;
                 if (emotion != CitizenState.Panic && emotion != CitizenState.Terrified)

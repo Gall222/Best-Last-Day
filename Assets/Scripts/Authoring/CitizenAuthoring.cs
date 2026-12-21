@@ -46,6 +46,7 @@ namespace Authoring
                 
                 AddComponent<Citizen>(entity);
                 AddComponent<CitizenLifeMode>(entity);
+                AddComponent<CitizenIntent>(entity);
                 AddComponent<CitizenMelee>(entity);
                 AddComponent<LocalObstacleAvoidance>(entity);
                 AddComponent<MovementProgress>(entity);

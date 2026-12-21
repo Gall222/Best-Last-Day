@@ -41,7 +41,7 @@ namespace Systems
             using var incidents = new NativeParallelMultiHashMap<int2, Incident>(1, Allocator.Temp);
             using var victims = new NativeHashMap<Entity, Entity>(1, Allocator.Temp);
             foreach (var (transform, zombie) in SystemAPI.Query<RefRO<LocalTransform>>()
-                         .WithAll<ZombieTag>().WithEntityAccess())
+                         .WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 var origin = transform.ValueRO.Position;
                 threats.Add(Navigation.NeighborSpatialGrid.GetCell(origin.xz, cellSize),
@@ -49,6 +49,7 @@ namespace Systems
 
                 if (!attacks.TryGetComponent(zombie, out var attack) || attack.State == ZombieAttackState.None ||
                     !targets.TryGetComponent(zombie, out var target) ||
+                    SystemAPI.HasComponent<InsideBuilding>(target.Target) ||
                     !positions.TryGetComponent(target.Target, out var victim))
                     continue;
 
@@ -59,12 +60,14 @@ namespace Systems
 
             _group = (_group + 1) % SightGroups;
             foreach (var (perception, transform, citizen) in SystemAPI.Query<RefRW<AgentPerception>, RefRO<LocalTransform>>()
-                         .WithAll<Citizen>().WithNone<ZombieTag>().WithEntityAccess())
+                         .WithAll<Citizen>().WithNone<ZombieTag, InsideBuilding>().WithEntityAccess())
             {
                 if (states.TryGetComponent(citizen, out var status) && status.Value == CitizenState.Dead)
                     continue;
 
                 ref var data = ref perception.ValueRW;
+                if (data.HasThreatSighting != 0)
+                    data.ThreatSightAge += SystemAPI.Time.DeltaTime;
                 bool direct = victims.TryGetValue(citizen, out var attacker);
                 // Direct attacks and their end bypass the staggered visual scan.
                 if (data.SightInitialized != 0 && citizen.Index % SightGroups != _group &&
@@ -82,6 +85,15 @@ namespace Systems
                 data.AttackingZombie = direct ? attacker : FindIncident(position, incidentCellSize,
                     witnessRadius * witnessRadius, incidents, sight);
                 data.WitnessedAttack = (byte)(data.AttackingZombie != Entity.Null ? 1 : 0);
+
+                // Direct victim notifications can bypass sight. Only snapshot a confirmed sighting.
+                Entity seen = data.HasThreat != 0 ? data.Threat : direct ? Entity.Null : data.AttackingZombie;
+                if (seen != Entity.Null)
+                {
+                    data.LastSeenThreatPosition = positions[seen].Position.xz;
+                    data.ThreatSightAge = 0f;
+                    data.HasThreatSighting = 1;
+                }
             }
         }
 

@@ -33,7 +33,7 @@ namespace Systems
                              RefRO<AgentPersonality>,
                              RefRO<CitizenStateComponent>>()
                          .WithAll<Citizen>()
-                         .WithNone<ZombieTag>()
+                         .WithNone<ZombieTag, InsideBuilding>()
                          .WithEntityAccess())
             {
                 ref var currentDecision = ref decision.ValueRW;
@@ -49,11 +49,11 @@ namespace Systems
                 }
 
                 bool hasThreat = perceptionData.HasThreat != 0 &&
-                    zombies.HasComponent(perceptionData.Threat) &&
+                    zombies.HasComponent(perceptionData.Threat) && !SystemAPI.HasComponent<InsideBuilding>(perceptionData.Threat) &&
                     transformLookup.HasComponent(perceptionData.Threat);
                 Entity attacker = perceptionData.AttackingZombie;
                 bool witnessedAttack = perceptionData.WitnessedAttack != 0 &&
-                    zombies.HasComponent(attacker) && transformLookup.HasComponent(attacker) &&
+                    zombies.HasComponent(attacker) && !SystemAPI.HasComponent<InsideBuilding>(attacker) && transformLookup.HasComponent(attacker) &&
                     attacks.TryGetComponent(attacker, out var attack) &&
                     (attack.State == ZombieAttackState.Starting || attack.State == ZombieAttackState.Attacking);
                 if (!hasThreat && !witnessedAttack)

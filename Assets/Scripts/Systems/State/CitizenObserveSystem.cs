@@ -27,7 +27,7 @@ namespace Systems.State
                          RefRW<LocalTransform>,
                          RefRO<CitizenMovement>,
                          RefRO<AgentDecision>>()
-                         .WithAll<Citizen>())
+                         .WithAll<Citizen>().WithNone<InsideBuilding>())
             {
                 if (citizenState.ValueRO.Value == CitizenState.Dead)
                     continue;

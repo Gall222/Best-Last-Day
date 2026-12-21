@@ -20,7 +20,8 @@ namespace Systems.Knockdown
         {
             _query = state.GetEntityQuery(
                 ComponentType.ReadWrite<KnockdownTarget>(),
-                ComponentType.ReadOnly<CitizenStateComponent>()
+                ComponentType.ReadOnly<CitizenStateComponent>(),
+                ComponentType.Exclude<InsideBuilding>()
             );
 
             _configQuery = state.GetEntityQuery(
@@ -122,6 +123,8 @@ namespace Systems.Knockdown
                 events[i] = request;
 
                 if (!entityManager.Exists(request.Target) ||
+                    entityManager.HasComponent<InsideBuilding>(request.Target) ||
+                    entityManager.HasComponent<InsideBuilding>(request.Source) ||
                     !entityManager.HasComponent<KnockdownTarget>(request.Target) ||
                     !entityManager.HasComponent<CitizenStateComponent>(request.Target))
                 {

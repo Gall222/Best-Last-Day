@@ -25,7 +25,7 @@ namespace Systems
 
             foreach (var (melee, status, body, transform, life) in
                      SystemAPI.Query<RefRW<CitizenMelee>, RefRO<CitizenStateComponent>, RefRO<KnockdownTarget>,
-                         RefRO<LocalTransform>, RefRO<CitizenHealth>>().WithAll<Citizen>())
+                         RefRO<LocalTransform>, RefRO<CitizenHealth>>().WithAll<Citizen>().WithNone<InsideBuilding>())
             {
                 ref var swing = ref melee.ValueRW;
                 swing.KnockdownVictim = Entity.Null;
@@ -40,6 +40,7 @@ namespace Systems
                 Entity victim = swing.Target;
                 if (!configured || status.ValueRO.Value != CitizenState.Fighting || life.ValueRO.Current <= 0f ||
                     body.ValueRO.State != BodyState.Standing || !zombies.HasComponent(victim) ||
+                    SystemAPI.HasComponent<InsideBuilding>(victim) ||
                     !health.TryGetComponent(victim, out var hp) || hp.Current <= 0f ||
                     !positions.TryGetComponent(victim, out var target) ||
                     !CitizenMeleeSystem.CanStrike(transform.ValueRO, target.Position, config.Range, probe))
