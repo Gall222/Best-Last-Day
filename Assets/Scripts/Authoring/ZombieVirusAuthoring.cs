@@ -51,6 +51,13 @@ namespace Authoring
         [SerializeField, Min(0.01f)] private float lastKnownPositionArrivalDistance = ZombieVirusConfig.DefaultArrival;
         [SerializeField, Min(0.01f)] private float searchDuration = ZombieVirusConfig.DefaultSearch;
 
+        [Header("Wandering")]
+        [SerializeField, Min(0.1f)] private float wanderSpeed = ZombieWanderSettings.DefaultSpeed;
+        [SerializeField, Min(0.1f)] private float wanderDurationMin = ZombieWanderSettings.DefaultMinDuration;
+        [SerializeField, Min(0.1f)] private float wanderDurationMax = ZombieWanderSettings.DefaultMaxDuration;
+        [SerializeField, Min(0.1f)] private float wanderPauseMin = ZombieWanderSettings.DefaultMinPause;
+        [SerializeField, Min(0.1f)] private float wanderPauseMax = ZombieWanderSettings.DefaultMaxPause;
+
         private class Baker : Baker<ZombieVirusAuthoring>
         {
             public override void Bake(ZombieVirusAuthoring authoring)
@@ -66,6 +73,8 @@ namespace Authoring
                     AttackStopDistanceMultiplier =
                         authoring.attackStopDistanceMultiplier,
                     ZombieSpeed = authoring.zombieSpeed,
+                    Wandering = ZombieWanderSettings.Create(authoring.wanderSpeed, authoring.wanderDurationMin,
+                        authoring.wanderDurationMax, authoring.wanderPauseMin, authoring.wanderPauseMax),
                     TargetMemoryDuration = authoring.targetMemoryDuration,
                     LastKnownPositionArrivalDistance = authoring.lastKnownPositionArrivalDistance,
                     SearchDuration = authoring.searchDuration,

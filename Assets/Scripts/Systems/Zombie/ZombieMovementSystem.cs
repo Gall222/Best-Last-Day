@@ -15,9 +15,12 @@ namespace Systems.Zombie
     public partial struct ZombieMovementSystem : ISystem
     {
         private EntityQuery _neighbors;
+        private EntityQuery _nodes;
 
         public void OnCreate(ref SystemState state)
         {
+            _nodes = state.GetEntityQuery(ComponentType.ReadOnly<PanicPoint>(),
+                ComponentType.ReadOnly<PanicPointConnection>());
             _neighbors = SystemAPI.QueryBuilder().WithAll<LocalTransform, KnockdownTarget, CitizenStateComponent>()
                 .WithAny<Citizen, ZombieTag>().Build();
         }
@@ -58,6 +61,16 @@ namespace Systems.Zombie
             var config = virusConfig.Movement.Local.TurnRate > 0f
                 ? virusConfig.Movement : ZombieMovementConfig.Create();
             ref readonly var settings = ref config.Local;
+            var planner = new ZombieWanderPlanner
+            {
+                Nodes = _nodes,
+                Points = SystemAPI.GetComponentLookup<PanicPoint>(true),
+                Links = SystemAPI.GetBufferLookup<PanicPointConnection>(true),
+                Capsule = obstacleProbe.Geometry,
+                Margin = settings.SafetyMargin,
+                Ahead = settings.Obstacles.MinDistance,
+                Settings = virusConfig.Wandering.Speed > 0f ? virusConfig.Wandering : ZombieWanderSettings.Create()
+            };
             NativeParallelMultiHashMap<int2, NeighborGridEntry> grid = default;
             foreach (var (transform, movement, target, attack, knockdown, obstacles, progress, entity)
                      in SystemAPI.Query<RefRW<LocalTransform>, RefRW<ZombieMovement>, RefRO<ZombieTarget>,
@@ -69,30 +82,53 @@ namespace Systems.Zombie
                 ref var mover = ref movement.ValueRW;
                 ref readonly var pursuit = ref target.ValueRO;
                 Entity victim = pursuit.Target;
+                bool wander = !pursuit.HasMemory && victim == Entity.Null &&
+                    attack.ValueRO.State == ZombieAttackState.None && attack.ValueRO.HitPending == 0;
+                ref var route = ref mover.Wander;
+                if (!wander && (route.To != Entity.Null || route.Paused))
+                {
+                    route.Interrupt();
+                    Stop(ref local, ref sample);
+                }
+
+                if (knockdown.ValueRO.State != BodyState.Standing || pursuit.PursuitSuspended != 0 ||
+                    attack.ValueRO.State == ZombieAttackState.Starting || pursuit.SearchRemaining > 0f ||
+                    (!wander && !pursuit.HasMemory))
+                {
+                    Stop(ref local, ref sample);
+                    continue;
+                }
+
                 bool investigating = victim == Entity.Null;
-                if (!pursuit.HasMemory || pursuit.SearchRemaining > 0f)
-                {
-                    mover.LastTarget = Entity.Null;
-                    Stop(ref local, ref sample);
-                    continue;
-                }
-
-                // Attacking and cooldown still allow pursuit.
-                if (pursuit.PursuitSuspended != 0 ||
-                    knockdown.ValueRO.State != BodyState.Standing ||
-                    attack.ValueRO.State == ZombieAttackState.Starting)
-                {
-                    Stop(ref local, ref sample);
-                    continue;
-                }
-
-                if (mover.LastTarget != victim)
-                    ChangeTarget(ref local, ref sample);
-                mover.LastTarget = victim;
-
+                float speed = mover.Speed;
+                float3 goal = pursuit.LastKnownPosition;
                 float stopDistance = investigating ? virusConfig.ArrivalDistance : attack.ValueRO.AttackRange;
-                if (!investigating && attack.ValueRO.CooldownRemaining <= 0f && hasVirusConfig)
-                    stopDistance *= virusConfig.AttackStopDistanceMultiplier;
+                if (wander)
+                {
+                    if (route.To == Entity.Null && !route.Paused)
+                        Stop(ref local, ref sample);
+
+                    bool blocked = sample.Blocked != 0 && local.Phase != ObstacleAvoidancePhase.Escaping;
+                    Entity previous = route.To;
+                    if (!planner.TryGuide(ref route, entity, transform.ValueRO.Position, deltaTime, blocked, out goal))
+                    {
+                        mover.LastTarget = Entity.Null;
+                        Stop(ref local, ref sample);
+                        continue;
+                    }
+                    if (previous != route.To)
+                        ChangeTarget(ref local, ref sample);
+                    speed = planner.Settings.Speed;
+                    stopDistance = 0f;
+                }
+                else
+                {
+                    if (mover.LastTarget != victim)
+                        ChangeTarget(ref local, ref sample);
+                    if (!investigating && attack.ValueRO.CooldownRemaining <= 0f && hasVirusConfig)
+                        stopDistance *= virusConfig.AttackStopDistanceMultiplier;
+                }
+                mover.LastTarget = victim;
 
                 // No positions have changed before the first eligible pursuer.
                 if (!grid.IsCreated)
@@ -100,7 +136,7 @@ namespace Systems.Zombie
 
                 uint id = (uint)entity.Index;
                 float2 start = transform.ValueRO.Position.xz;
-                if (!ZombieMovementController.Move(ref transform.ValueRW, mover.Speed, pursuit.LastKnownPosition,
+                if (!ZombieMovementController.Move(ref transform.ValueRW, speed, goal,
                         stopDistance, investigating ? stopDistance : attack.ValueRO.AttackRange, deltaTime, id, config, obstacleProbe, ref local,
                         sample.StationaryTime, grid, victim, out var step))
                 {
@@ -111,7 +147,7 @@ namespace Systems.Zombie
                 local.MovementContext = (byte)MovementContext.Zombie;
                 float2 end = transform.ValueRO.Position.xz;
                 bool due = MovementProgressEvaluator.Accumulate(ref sample, step, start, end, deltaTime,
-                    mover.Speed, id, local.Phase, settings.Progress, settings.ResumeDelay, out var motion);
+                    speed, id, local.Phase, settings.Progress, settings.ResumeDelay, out var motion);
                 if (motion == MotionObservation.Resumed && sample.Blocked != 0 && sample.LoopSuspicion == 0)
                     sample.ResetWindows();
                 else if (due)

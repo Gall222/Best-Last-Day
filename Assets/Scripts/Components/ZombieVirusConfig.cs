@@ -1,4 +1,5 @@
 ﻿using Unity.Entities;
+using Unity.Mathematics;
 
 namespace Components
 {
@@ -21,6 +22,7 @@ namespace Components
         
         public float ZombieSpeed;
         public ZombieMovementConfig Movement;
+        public ZombieWanderSettings Wandering;
 
         public const float DefaultMemory = 15f;
         public const float DefaultArrival = 0.5f;
@@ -33,5 +35,35 @@ namespace Components
 
         public float ZombieAttackRange;
         public float ZombieAttackCooldown;
+    }
+
+    public struct ZombieWanderSettings
+    {
+        public const float DefaultSpeed = 0.9f;
+        public const float DefaultMinDuration = 10f;
+        public const float DefaultMaxDuration = 30f;
+        public const float DefaultMinPause = 2f;
+        public const float DefaultMaxPause = 5f;
+
+        public float Speed;
+        public float MinDuration;
+        public float MaxDuration;
+        public float MinPause;
+        public float MaxPause;
+
+        public static ZombieWanderSettings Create(float speed = DefaultSpeed, float minDuration = DefaultMinDuration,
+            float maxDuration = DefaultMaxDuration, float minPause = DefaultMinPause, float maxPause = DefaultMaxPause)
+        {
+            minDuration = math.max(0.1f, minDuration);
+            minPause = math.max(0.1f, minPause);
+            return new ZombieWanderSettings
+            {
+                Speed = math.max(0.1f, speed),
+                MinDuration = minDuration,
+                MaxDuration = math.max(minDuration, maxDuration),
+                MinPause = minPause,
+                MaxPause = math.max(minPause, maxPause)
+            };
+        }
     }
 }

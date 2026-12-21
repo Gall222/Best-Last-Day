@@ -18,6 +18,25 @@ namespace Components
     {
         public float Speed;
         public Entity LastTarget;
+        internal ZombieWanderState Wander;
+    }
+
+    internal struct ZombieWanderState
+    {
+        public Random Random;
+        public float Preference;
+        public Entity From;
+        public Entity To;
+        public int LinkIndex;
+        public float Remaining;
+        public bool Paused;
+
+        public void Interrupt()
+        {
+            From = To = Entity.Null;
+            Remaining = 0f;
+            Paused = false;
+        }
     }
 
     public struct ZombieTarget : IComponentData
