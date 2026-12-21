@@ -13,7 +13,7 @@ namespace Systems.Zombie
     [UpdateAfter(typeof(Systems.Knockdown.KnockdownStateSystem))]
     public partial struct ZombieTargetSystem : ISystem
     {
-        private const float SearchRadius = 15f;
+        internal const float SearchRadius = 15f;
         private const double SearchInterval = 0.5;
 
         private double _nextSearchTime;
@@ -76,8 +76,8 @@ namespace Systems.Zombie
 
                 if (victim != Entity.Null && SystemAPI.HasComponent<InsideBuilding>(victim))
                 {
-                    pursuit = default;
-                    victim = Entity.Null;
+                    // Do not infer a door from membership or read the hidden transform.
+                    pursuit.Target = victim = Entity.Null;
                 }
 
                 // Between broad searches only validate the current victim.
@@ -126,15 +126,50 @@ namespace Systems.Zombie
                     {
                         Target = victim,
                         LastKnownPosition = positions[victim].Position,
-                        MemoryRemaining = config.TargetMemoryDuration > 0f
-                            ? config.TargetMemoryDuration : ZombieVirusConfig.DefaultMemory
+                        MemoryRemaining = MemoryDuration(config)
                     };
+                    continue;
+                }
+
+                if (!locked && pursuit.WitnessedEntrance != Entity.Null)
+                {
+                    var witnessed = pursuit.WitnessedEntrance;
+                    pursuit.WitnessedEntrance = Entity.Null;
+                    if (witnessed != pursuit.KnownEntrance &&
+                        !ZombieTargetFinder.IsExcluded(witnessed, excluded))
+                    {
+                        pursuit = new ZombieTarget { KnownEntrance = witnessed, MemoryRemaining = MemoryDuration(config) };
+                        blocked = false;
+                    }
+                }
+
+                var entrance = pursuit.KnownEntrance;
+                if (entrance != Entity.Null)
+                {
+                    if (attack.ValueRO.DamagedDoor == entrance)
+                        pursuit.MemoryRemaining = MemoryDuration(config);
+                    else
+                        pursuit.MemoryRemaining -= dt;
+
+                    if (!locked && (!pursuit.HasMemory || blocked ||
+                        !SystemAPI.HasComponent<Door>(entrance) ||
+                        !SystemAPI.HasComponent<BuildingEntrance>(entrance) ||
+                        SystemAPI.GetComponent<BuildingEntrance>(entrance).Available == 0 ||
+                        !SystemAPI.HasComponent<Building>(SystemAPI.GetComponent<BuildingEntrance>(entrance).Building)))
+                    {
+                        if (blocked)
+                            excluded.Add(new ZombieTargetExclusion { Victim = entrance, Until = currentTime + exclusionDuration });
+                        pursuit = default;
+                    }
                     continue;
                 }
 
                 UpdateSearch(ref pursuit, origin, dt, config, locked, standing, blocked);
             }
         }
+
+        private static float MemoryDuration(in ZombieVirusConfig config) =>
+            config.TargetMemoryDuration > 0f ? config.TargetMemoryDuration : ZombieVirusConfig.DefaultMemory;
 
         private const float ArrivalTolerance = 0.0001f;
 

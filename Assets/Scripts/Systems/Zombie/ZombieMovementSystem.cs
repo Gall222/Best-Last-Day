@@ -49,8 +49,8 @@ namespace Systems.Zombie
             float deltaTime = SystemAPI.Time.DeltaTime;
 
             // Один раз за кадр получаем физический мир для проверки препятствий.
-            var obstacleProbe = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(
-                out var physicsWorld)
+            bool hasWorld = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physicsWorld);
+            var obstacleProbe = hasWorld
                 ? new MovementObstacleProbe(physicsWorld.CollisionWorld)
                 : MovementObstacleProbe.Disabled;
 
@@ -82,6 +82,7 @@ namespace Systems.Zombie
                 ref var mover = ref movement.ValueRW;
                 ref readonly var pursuit = ref target.ValueRO;
                 Entity victim = pursuit.Target;
+                bool atDoor = pursuit.KnownEntrance != Entity.Null;
                 bool wander = !pursuit.HasMemory && victim == Entity.Null &&
                     attack.ValueRO.State == ZombieAttackState.None && attack.ValueRO.HitPending == 0;
                 ref var route = ref mover.Wander;
@@ -92,6 +93,7 @@ namespace Systems.Zombie
                 }
 
                 if (knockdown.ValueRO.State != BodyState.Standing || pursuit.PursuitSuspended != 0 ||
+                    (atDoor && (attack.ValueRO.State != ZombieAttackState.None || attack.ValueRO.HitPending != 0)) ||
                     attack.ValueRO.State == ZombieAttackState.Starting || pursuit.SearchRemaining > 0f ||
                     (!wander && !pursuit.HasMemory))
                 {
@@ -103,7 +105,33 @@ namespace Systems.Zombie
                 float speed = mover.Speed;
                 float3 goal = pursuit.LastKnownPosition;
                 float stopDistance = investigating ? virusConfig.ArrivalDistance : attack.ValueRO.AttackRange;
-                if (wander)
+                if (atDoor)
+                {
+                    victim = pursuit.KnownEntrance;
+                    if (mover.LastTarget != victim)
+                        ChangeTarget(ref local, ref sample);
+                    var entrance = SystemAPI.GetComponent<BuildingEntrance>(victim);
+                    var position = transform.ValueRO.Position;
+                    bool closed = SystemAPI.GetComponent<Door>(victim).State == DoorState.Closed;
+                    goal = entrance.ApproachPoint;
+                    stopDistance = 0f;
+                    if (hasWorld && entrance.Contains(position))
+                    {
+                        if ((!closed || EntranceAccess.InReach(entrance, position, attack.ValueRO.AttackRange)) &&
+                            EntranceAccess.ClearApproach(physicsWorld.CollisionWorld, entrance, position))
+                        {
+                            // Use the controller's facing-only path while waiting for a swing or admission.
+                            goal = position + entrance.Inward;
+                            stopDistance = math.distance(goal.xz, position.xz);
+                        }
+                        else if (closed && math.distance(goal.xz, entrance.Threshold.xz) > attack.ValueRO.AttackRange)
+                        {
+                            // Limit obstacle prediction to the exterior strike point, never to the facade.
+                            goal = entrance.Threshold - entrance.Inward * attack.ValueRO.AttackRange;
+                        }
+                    }
+                }
+                else if (wander)
                 {
                     if (route.To == Entity.Null && !route.Paused)
                         Stop(ref local, ref sample);

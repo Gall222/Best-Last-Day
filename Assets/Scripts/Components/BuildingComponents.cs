@@ -26,12 +26,39 @@ namespace Components
     {
         public Entity Building;
         public Entity Entrance;
+        public Entity IndoorTarget;
+        public double SearchUntil;
+
+        public void ClearTarget()
+        {
+            IndoorTarget = Entity.Null;
+            SearchUntil = 0;
+        }
+    }
+
+    public struct VirtualBuildingCombatConfig : IComponentData
+    {
+        public float SimulationInterval;
+        public float VirtualAttackDuration;
+        public float ResistanceThreshold;
+        public float HiddenTargetSearchDelay;
+
+        public readonly bool Resists(in AgentPersonality p) =>
+            (p.Courage + p.Aggression + p.PanicResistance + (1f - p.Fear)) * 0.25f >= ResistanceThreshold;
     }
 
     // One-shot request. Null selects the original entrance.
     public struct BuildingExitRequest : IComponentData
     {
         public Entity Entrance;
+    }
+
+    public enum DoorState : byte { Closed, Open, Destroyed }
+
+    public struct Door : IComponentData
+    {
+        public DoorState State;
+        public float Health;
     }
 
     public struct BuildingEntrance : IComponentData
@@ -46,6 +73,8 @@ namespace Components
         public byte Available;
 
         public readonly float3 Inward => -math.forward(Rotation);
+
+        public readonly float3 Threshold => Position + Inward * (Depth * 0.5f);
 
         public readonly bool Contains(float3 position)
         {

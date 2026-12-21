@@ -46,6 +46,7 @@ namespace Systems
                     engaged.Add(attack.ValueRO.KnockdownVictim);
             }
 
+            using var arrivals = new NativeList<Arrival>(Allocator.Temp);
             var doors = SystemAPI.GetComponentLookup<BuildingEntrance>(true);
             var buildings = SystemAPI.GetComponentLookup<Building>(true);
             if (!SystemAPI.TryGetSingleton<CitizenShelterConfig>(out var config))
@@ -61,6 +62,7 @@ namespace Systems
                     life.ValueRO.Value != LifeMode.Survival || status.ValueRO.Value != CitizenState.Idle ||
                     health.ValueRO.Current <= 0f || body.ValueRO.State != BodyState.Standing ||
                     !doors.TryGetComponent(plan.TargetEntrance, out var door) || door.Available == 0 ||
+                    !em.HasComponent<Door>(plan.TargetEntrance) ||
                     !buildings.TryGetComponent(door.Building, out var building) || building.CanShelter == 0 ||
                     !door.Contains(transform.ValueRO.Position) || engaged.Contains(entity))
                     continue;
@@ -77,18 +79,15 @@ namespace Systems
                     continue;
 
                 float3 position = transform.ValueRO.Position;
-                float3 approach = door.ApproachPoint;
-                approach.y = position.y;
-                var probe = new MovementObstacleProbe(physics.CollisionWorld);
-                if (!Clear(physics.CollisionWorld, approach) || !Clear(physics.CollisionWorld, position) ||
-                    probe.TryProbe(position, math.normalizesafe(approach.xz - position.xz),
-                        math.distance(approach.xz, position.xz), out _, out _))
+                if (!EntranceAccess.ClearApproach(physics.CollisionWorld, door, position))
                 {
                     plan = new CitizenIntent { Type = CitizenIntentType.SeekShelter,
                         ExcludedEntrance = plan.TargetEntrance, ExclusionRemaining = config.ExclusionDuration };
                     continue;
                 }
 
+                CloseBehindHuman(em, plan.TargetEntrance);
+                arrivals.Add(new Arrival { Entrance = plan.TargetEntrance, Position = position, Approach = door.ApproachPoint });
                 commands.AddComponent(entity, new InsideBuilding { Building = door.Building, Entrance = plan.TargetEntrance });
                 plan = default;
                 ClearStreetState(em, entity, commands);
@@ -98,6 +97,7 @@ namespace Systems
             }
 
             population.Dispose();
+            ProcessMonsters(ref state, commands, arrivals, physics.CollisionWorld);
             ProcessExits(ref state, commands, doors, buildings, physics.CollisionWorld, config);
             if (!commands.IsEmpty)
                 commands.Playback(em);
@@ -127,12 +127,7 @@ namespace Systems
                 route.EndPanic();
                 commands.SetComponent(entity, route);
             }
-            if (em.HasComponent<CitizenMelee>(entity))
-            {
-                var melee = em.GetComponentData<CitizenMelee>(entity);
-                melee.EndSwing(melee.Cooldown);
-                commands.SetComponent(entity, melee);
-            }
+            ClearCombat(em, entity, commands);
             if (em.HasComponent<AgentDecision>(entity)) commands.SetComponent(entity, default(AgentDecision));
             if (em.HasComponent<AgentPerception>(entity)) commands.SetComponent(entity, default(AgentPerception));
             if (em.HasComponent<MovementProgress>(entity)) commands.SetComponent(entity, default(MovementProgress));
@@ -145,12 +140,88 @@ namespace Systems
             }
         }
 
-        private static bool Clear(in CollisionWorld world, float3 position)
+        private static void ClearCombat(EntityManager em, Entity entity, EntityCommandBuffer commands)
         {
-            var body = MovementCapsule.Default;
-            return !world.CheckCapsule(position + math.up() * (body.Radius + body.GroundClearance),
-                position + math.up() * (body.Height - body.Radius), body.Radius,
-                CollisionFilter.Default, QueryInteraction.IgnoreTriggers);
+            if (em.HasComponent<CitizenMelee>(entity))
+            {
+                var melee = em.GetComponentData<CitizenMelee>(entity);
+                melee.EndSwing(melee.Cooldown);
+                commands.SetComponent(entity, melee);
+            }
+            if (em.HasComponent<ZombieAttack>(entity))
+            {
+                var attack = em.GetComponentData<ZombieAttack>(entity);
+                attack.State = ZombieAttackState.None;
+                attack.AttackType = 0;
+                attack.HitPending = attack.HitApplied = 0;
+                attack.HitTarget = attack.KnockdownVictim = attack.DamagedDoor = Entity.Null;
+                attack.HitDistanceSq = 0;
+                attack.HitOffset = default;
+                attack.HitOrigin = default;
+                commands.SetComponent(entity, attack);
+                commands.SetComponent(entity, default(ZombieTarget));
+                commands.SetBuffer<ZombieTargetExclusion>(entity);
+            }
+        }
+
+        private struct Arrival
+        {
+            public Entity Entrance;
+            public float3 Position;
+            public float3 Approach;
+        }
+
+        private static void CloseBehindHuman(EntityManager em, Entity entrance)
+        {
+            // Opening and closing happen atomically; only the final state is observable.
+            var door = em.GetComponentData<Door>(entrance);
+            if (door.State != DoorState.Open) return;
+            door.State = DoorState.Closed;
+            em.SetComponentData(entrance, door);
+        }
+
+        private void ProcessMonsters(ref SystemState state, EntityCommandBuffer commands,
+            NativeList<Arrival> arrivals, in CollisionWorld world)
+        {
+            var em = state.EntityManager;
+            var sight = new LineOfSight(world, SystemAPI.GetComponentLookup<SightTransparent>(true));
+            foreach (var (target, attack, body, transform, health, entity) in
+                     SystemAPI.Query<RefRW<ZombieTarget>, RefRO<ZombieAttack>, RefRO<KnockdownTarget>,
+                         RefRO<LocalTransform>, RefRO<ZombieHealth>>()
+                         .WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
+            {
+                if (health.ValueRO.Current <= 0f || body.ValueRO.State != BodyState.Standing)
+                    continue;
+
+                var position = transform.ValueRO.Position;
+                float nearest = ZombieTargetSystem.SearchRadius * ZombieTargetSystem.SearchRadius;
+                foreach (var arrival in arrivals)
+                {
+                    float distance = math.distancesq(position.xz, arrival.Position.xz);
+                    if (distance >= nearest ||
+                        math.distancesq(position.xz, arrival.Approach.xz) >= ZombieTargetSystem.SearchRadius * ZombieTargetSystem.SearchRadius ||
+                        !sight.Visible(position, arrival.Position) ||
+                        !sight.Visible(position, arrival.Approach))
+                        continue;
+                    nearest = distance;
+                    target.ValueRW.WitnessedEntrance = arrival.Entrance;
+                }
+
+                var entrance = target.ValueRO.KnownEntrance;
+                if (entrance == Entity.Null || !target.ValueRO.HasMemory ||
+                    attack.ValueRO.State != ZombieAttackState.None || attack.ValueRO.HitPending != 0 ||
+                    !em.HasComponent<BuildingEntrance>(entrance) || !em.HasComponent<Door>(entrance) ||
+                    em.GetComponentData<Door>(entrance).State == DoorState.Closed)
+                    continue;
+                var area = em.GetComponentData<BuildingEntrance>(entrance);
+                if (area.Available == 0 || !em.HasComponent<Building>(area.Building) ||
+                    !area.Contains(position) || math.dot(math.forward(transform.ValueRO.Rotation), area.Inward) < FacingDot ||
+                    !EntranceAccess.ClearApproach(world, area, position))
+                    continue;
+
+                commands.AddComponent(entity, new InsideBuilding { Building = area.Building, Entrance = entrance });
+                ClearStreetState(em, entity, commands);
+            }
         }
 
         private void ProcessExits(ref SystemState state, EntityCommandBuffer commands,
@@ -158,6 +229,7 @@ namespace Systems
             in CollisionWorld world, in CitizenShelterConfig config)
         {
             var em = state.EntityManager;
+            using var leaving = new NativeHashSet<Entity>(1, Allocator.Temp);
             using var used = new NativeList<float3>(Allocator.Temp);
             foreach (var (request, inside, transform, body, status, entity) in
                      SystemAPI.Query<RefRO<BuildingExitRequest>, RefRO<InsideBuilding>, RefRO<LocalTransform>,
@@ -176,27 +248,28 @@ namespace Systems
                 outside.Position = door.ApproachPoint;
                 outside.Position.y = transform.ValueRO.Position.y;
                 outside.Rotation = door.Rotation;
-                if (!door.Contains(outside.Position) || !Clear(world, outside.Position) ||
+                if (!door.Contains(outside.Position) || !EntranceAccess.Clear(world, outside.Position) ||
                     !SpaceForExit(em, outside.Position, used))
                     continue;
 
+                if (!em.HasComponent<Door>(exit)) continue;
+                if (!em.HasComponent<ZombieTag>(entity))
+                    CloseBehindHuman(em, exit);
                 used.Add(outside.Position);
                 // Only residents are relocated, after both street movement systems have finished.
                 commands.SetComponent(entity, outside);
                 commands.RemoveComponent<InsideBuilding>(entity);
-                if (em.HasComponent<ZombieAttack>(entity))
-                {
-                    // A virtual resident must never deliver a deferred street hit on exit.
-                    var attack = em.GetComponentData<ZombieAttack>(entity);
-                    attack.State = ZombieAttackState.None;
-                    attack.HitPending = attack.HitApplied = 0;
-                    attack.HitTarget = attack.KnockdownVictim = Entity.Null;
-                    commands.SetComponent(entity, attack);
-                }
+                leaving.Add(entity);
+                ClearCombat(em, entity, commands);
                 if (em.HasComponent<CitizenIntent>(entity))
                     commands.SetComponent(entity, new CitizenIntent { RetryRemaining = config.RetryInterval,
                         ExcludedEntrance = exit, ExclusionRemaining = config.ExclusionDuration });
             }
+
+            if (leaving.IsEmpty) return;
+            foreach (var resident in SystemAPI.Query<RefRW<InsideBuilding>>())
+                if (leaving.Contains(resident.ValueRO.IndoorTarget))
+                    resident.ValueRW.ClearTarget();
         }
 
         private bool SpaceForExit(EntityManager em, float3 position, NativeList<float3> used)

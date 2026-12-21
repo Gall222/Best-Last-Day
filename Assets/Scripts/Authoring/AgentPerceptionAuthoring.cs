@@ -15,6 +15,12 @@ namespace Authoring
         [Min(0f)] public float handCooldown = 0.5f;
         [Range(0f, 1f)] public float handKnockdownChance = 0.15f;
 
+        [Header("Virtual Building Combat")]
+        [Min(0.01f)] public float simulationInterval = 0.25f;
+        [Min(0f)] public float virtualAttackDuration = 1f;
+        [Range(0f, 1f)] public float resistanceThreshold = 0.6f;
+        [Min(0f)] public float hiddenTargetSearchDelay = 2f;
+
         class Baker : Baker<AgentPerceptionAuthoring>
         {
             public override void Bake(AgentPerceptionAuthoring authoring)
@@ -31,6 +37,14 @@ namespace Authoring
                 DependsOn(authoring.settings);
 
                 Entity entity = GetEntity(TransformUsageFlags.None);
+
+                AddComponent(entity, new VirtualBuildingCombatConfig
+                {
+                    SimulationInterval = Mathf.Max(0.01f, authoring.simulationInterval),
+                    VirtualAttackDuration = Mathf.Max(0f, authoring.virtualAttackDuration),
+                    ResistanceThreshold = Mathf.Clamp01(authoring.resistanceThreshold),
+                    HiddenTargetSearchDelay = Mathf.Max(0f, authoring.hiddenTargetSearchDelay)
+                });
 
                 AddComponent(entity, new CitizenMeleeConfig
                 {

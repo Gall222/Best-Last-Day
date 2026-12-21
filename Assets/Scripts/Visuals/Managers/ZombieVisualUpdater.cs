@@ -102,37 +102,16 @@ namespace Visuals.Managers
                     _animationController.IsZombieAttackHitTime(visual))
                 {
                     attack.HitPending = 1;
-                    attack.HitTarget = Entity.Null;
                     attack.HitDistanceSq = float.MaxValue;
-
-                    if (entityManager.HasComponent<ZombieTarget>(entity))
+                    var targetEntity = attack.HitTarget;
+                    if (entityManager.Exists(targetEntity) &&
+                        !entityManager.HasComponent<InsideBuilding>(targetEntity) &&
+                        entityManager.HasComponent<LocalTransform>(targetEntity))
                     {
-                        Entity targetEntity = entityManager
-                            .GetComponentData<ZombieTarget>(entity)
-                            .Target;
-
-                        if (targetEntity != Entity.Null &&
-                            entityManager.Exists(targetEntity) &&
-                            !entityManager.HasComponent<InsideBuilding>(targetEntity) &&
-                            entityManager.HasComponent<LocalTransform>(
-                                targetEntity
-                            ))
-                        {
-                            float3 zombiePosition = entityManager
-                                .GetComponentData<LocalTransform>(entity)
-                                .Position;
-                            float3 targetPosition = entityManager
-                                .GetComponentData<LocalTransform>(targetEntity)
-                                .Position;
-
-                            attack.HitTarget = targetEntity;
-                            attack.HitOrigin = zombiePosition;
-                            attack.HitOffset = targetPosition.xz - zombiePosition.xz;
-                            attack.HitDistanceSq = math.distancesq(
-                                zombiePosition.xz,
-                                targetPosition.xz
-                            );
-                        }
+                        attack.HitOrigin = entityManager.GetComponentData<LocalTransform>(entity).Position;
+                        var destination = entityManager.GetComponentData<LocalTransform>(targetEntity).Position;
+                        attack.HitOffset = destination.xz - attack.HitOrigin.xz;
+                        attack.HitDistanceSq = math.lengthsq(attack.HitOffset);
                     }
                 }
 

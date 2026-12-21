@@ -19,6 +19,10 @@ namespace Authoring
         [Range(0.1f, 0.9f)] public float approachFraction = 0.5f;
         public bool available = true;
 
+        [Header("Door")]
+        public DoorState initialState = DoorState.Closed;
+        [Min(1f)] public float doorHealth = 100f;
+
         internal bool TryGeometry(Transform marker, out BuildingEntrance data)
         {
             data = default;
@@ -75,7 +79,14 @@ namespace Authoring
 
                 entrance.Building = GetEntity(owner, TransformUsageFlags.None);
                 entrance.EntranceId = new Unity.Entities.Hash128(authoring.EntranceId);
-                AddComponent(GetEntity(TransformUsageFlags.None), entrance);
+                var entity = GetEntity(TransformUsageFlags.None);
+                AddComponent(entity, entrance);
+                AddComponent(entity, new Door
+                {
+                    State = authoring.initialState,
+                    Health = authoring.initialState == DoorState.Destroyed ? 0f :
+                        math.isfinite(authoring.doorHealth) ? math.max(1f, authoring.doorHealth) : 100f
+                });
             }
         }
 

@@ -59,6 +59,13 @@ namespace Systems
                     continue;
                 }
 
+                if (SystemAPI.HasComponent<InsideBuilding>(entity))
+                {
+                    var inside = SystemAPI.GetComponent<InsideBuilding>(entity);
+                    inside.ClearTarget();
+                    ecb.SetComponent(entity, inside);
+                }
+
                 ZombieComponentFactory.AddComponents(
                     ecb,
                     entity,

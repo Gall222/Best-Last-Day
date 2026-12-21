@@ -43,6 +43,8 @@ namespace Components
     {
         public Entity Target;
         public byte PursuitSuspended;
+        public Entity KnownEntrance;
+        public Entity WitnessedEntrance; // One update notification from BuildingAccessSystem.
         public float3 LastKnownPosition;
         public float MemoryRemaining;
         public float SearchRemaining;
@@ -71,6 +73,7 @@ namespace Components
         public byte HitApplied;
         public Entity HitTarget;
         public Entity KnockdownVictim;
+        public Entity DamagedDoor; // Cleared on the next damage pass.
         public float HitDistanceSq;
         public float3 HitOrigin;
         public float2 HitOffset;

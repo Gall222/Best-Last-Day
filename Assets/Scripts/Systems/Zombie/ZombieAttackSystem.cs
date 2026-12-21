@@ -22,7 +22,8 @@ namespace Systems.Zombie
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
 
-            var sight = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics)
+            bool hasWorld = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics);
+            var sight = hasWorld
                 ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true))
                 : default;
 
@@ -57,6 +58,15 @@ namespace Systems.Zombie
                     continue;
 
                 Entity targetEntity = target.ValueRO.Target;
+                var entrance = target.ValueRO.KnownEntrance;
+                if (entrance != Entity.Null)
+                {
+                    if (hasWorld && SystemAPI.GetComponent<Door>(entrance).State == DoorState.Closed &&
+                        EntranceAccess.CanStrike(physics.CollisionWorld, SystemAPI.GetComponent<BuildingEntrance>(entrance),
+                            transform.ValueRO.Position, math.forward(transform.ValueRO.Rotation), attackData.AttackRange))
+                        StartSwing(ref attackData, entrance);
+                    continue;
+                }
 
                 if (targetEntity == Entity.Null || SystemAPI.HasComponent<InsideBuilding>(targetEntity) ||
                     !stateLookup.HasComponent(targetEntity) ||
@@ -94,13 +104,17 @@ namespace Systems.Zombie
                 if (dot < 0.95f || !sight.Visible(transform.ValueRO.Position, transformLookup[targetEntity].Position))
                     continue;
                 
-                // Запускаем анимацию обычной атаки верхней частью тела.
-                attackData.HitApplied = 0;
-                attackData.HitTarget = Entity.Null;
-                attackData.HitDistanceSq = 0f;
-                attackData.State = ZombieAttackState.Starting;
-                attackData.AttackType = 100;
+                StartSwing(ref attackData, targetEntity);
             }
+        }
+
+        private static void StartSwing(ref ZombieAttack attackData, Entity recipient)
+        {
+            attackData.HitApplied = 0;
+            attackData.HitTarget = recipient;
+            attackData.HitDistanceSq = 0f;
+            attackData.State = ZombieAttackState.Starting;
+            attackData.AttackType = 100;
         }
     }
 }

@@ -15,7 +15,8 @@ namespace Systems.Zombie
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var probe = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics)
+            bool hasWorld = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics);
+            var probe = hasWorld
                 ? new Movement.MovementObstacleProbe(physics.CollisionWorld)
                 : Movement.MovementObstacleProbe.Disabled;
 
@@ -25,10 +26,12 @@ namespace Systems.Zombie
             var stateLookup =
                 SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
 
-            foreach (var attack in SystemAPI.Query<RefRW<ZombieAttack>>()
-                         .WithAll<ZombieTag>().WithNone<InsideBuilding>())
+            var doors = SystemAPI.GetComponentLookup<Door>();
+            foreach (var (attack, entity) in SystemAPI.Query<RefRW<ZombieAttack>>()
+                         .WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 ref ZombieAttack attackData = ref attack.ValueRW;
+                attackData.DamagedDoor = Entity.Null;
 
                 if (attackData.HitPending == 0 ||
                     attackData.HitApplied != 0)
@@ -41,6 +44,28 @@ namespace Systems.Zombie
                 attackData.HitApplied = 1;
                 attackData.HitTarget = Entity.Null;
                 attackData.HitDistanceSq = 0f;
+
+                if (doors.TryGetComponent(targetEntity, out var door))
+                {
+                    // Movement is suspended until this hit is consumed, including the animation's last frame.
+                    if (!hasWorld || door.State != DoorState.Closed || attackData.Damage <= 0f ||
+                        !SystemAPI.HasComponent<BuildingEntrance>(targetEntity) ||
+                        SystemAPI.GetComponent<KnockdownTarget>(entity).State != BodyState.Standing)
+                        continue;
+                    var entrance = SystemAPI.GetComponent<BuildingEntrance>(targetEntity);
+                    var actor = SystemAPI.GetComponent<Unity.Transforms.LocalTransform>(entity);
+                    if (!SystemAPI.HasComponent<Building>(entrance.Building) ||
+                        !EntranceAccess.CanStrike(physics.CollisionWorld, entrance, actor.Position,
+                            math.forward(actor.Rotation), attackData.AttackRange))
+                        continue;
+
+                    door.Health = math.max(0f, door.Health - attackData.Damage);
+                    if (door.Health == 0f)
+                        door.State = DoorState.Destroyed;
+                    doors[targetEntity] = door;
+                    attackData.DamagedDoor = targetEntity;
+                    continue;
+                }
 
                 if (targetEntity == Entity.Null || SystemAPI.HasComponent<InsideBuilding>(targetEntity) ||
                     !healthLookup.HasComponent(targetEntity) ||

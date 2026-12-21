@@ -81,7 +81,7 @@ namespace Systems.Zombie
             return nearestTarget;
         }
 
-        private static bool IsExcluded(Entity candidate, in DynamicBuffer<ZombieTargetExclusion> exclusions)
+        internal static bool IsExcluded(Entity candidate, in DynamicBuffer<ZombieTargetExclusion> exclusions)
         {
             for (int i = 0; i < exclusions.Length; i++)
                 if (exclusions[i].Victim == candidate)
