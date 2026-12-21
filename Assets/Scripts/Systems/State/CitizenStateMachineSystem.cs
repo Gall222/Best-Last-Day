@@ -21,9 +21,10 @@ namespace Systems.State
                 SystemAPI.GetComponentLookup<CitizenNavigation>();
             var transformLookup =
                 SystemAPI.GetComponentLookup<LocalTransform>(true);
-            foreach (var (citizenState, decision, entity) in
+            foreach (var (citizenState, life, decision, entity) in
                      SystemAPI.Query<
                              RefRW<CitizenStateComponent>,
+                             RefRW<CitizenLifeMode>,
                              RefRO<AgentDecision>>()
                          .WithAll<Citizen>()
                          .WithEntityAccess())
@@ -40,6 +41,13 @@ namespace Systems.State
 
                 bool inPanic = currentState == CitizenState.Panic;
                 bool terrified = currentState == CitizenState.Terrified;
+                ref var mode = ref life.ValueRW.Value;
+                if ((currentDecision.Reactions & (ReactionFlags.Victim | ReactionFlags.Witness)) != 0)
+                    EnterSurvival(entity, ref mode, currentState, ref navigationLookup);
+
+                if (mode == LifeMode.Survival && currentState == CitizenState.Walking)
+                    currentState = CitizenState.Idle;
+
                 if (currentDecision.Action == AgentAction.Attack &&
                     IsValidTarget(currentDecision.Target, ref transformLookup))
                 {
@@ -49,6 +57,7 @@ namespace Systems.State
                             continue;
                         timers[entity] = default;
                     }
+                    EnterSurvival(entity, ref mode, currentState, ref navigationLookup);
                     currentState = CitizenState.Fighting;
                     continue;
                 }
@@ -66,6 +75,7 @@ namespace Systems.State
                         bool threatened = IsValidTarget(currentDecision.Target, ref transformLookup);
                         if (threatened && wantsPanic)
                         {
+                            EnterSurvival(entity, ref mode, currentState, ref navigationLookup);
                             BeginPeriod(entity, CitizenState.Panic, ref currentState, panicConfig,
                                 ref timers, ref navigationLookup);
                             continue;
@@ -87,35 +97,14 @@ namespace Systems.State
                     {
                         if (hasTimer)
                             timers[entity] = default;
-                        if (navigationLookup.TryGetComponent(entity, out var route))
-                        {
-                            // Panic overwrote the destination. Navigation will rejoin from the
-                            // actual position once Standing, even if config or timer disappeared.
-                            route.Recovery = new WalkingRecovery { WaitingForRoute = WalkRouteWait.Restore };
-                            route.CurrentPoint = Entity.Null;
-                            route.TargetPosition = default;
-                            route.PanicTargetSet = route.RouteEnded = 0;
-                            navigationLookup[entity] = route;
-                            currentState = CitizenState.Walking;
-                        }
-                        else
-                            currentState = CitizenState.Idle;
+                        ClearDestination(entity, ref navigationLookup);
+                        currentState = CitizenState.Idle;
                     }
                     continue;
                 }
 
                 if (currentState == CitizenState.Fighting)
-                {
                     currentState = CitizenState.Idle;
-                    if (navigationLookup.TryGetComponent(entity, out var navigation))
-                    {
-                        navigation.Recovery = new WalkingRecovery { WaitingForRoute = WalkRouteWait.Restore };
-                        navigation.CurrentPoint = Entity.Null;
-                        navigation.RouteEnded = 0;
-                        navigationLookup[entity] = navigation;
-                        currentState = CitizenState.Walking;
-                    }
-                }
 
                 if (currentDecision.Action == AgentAction.Observe &&
                     IsValidTarget(currentDecision.Target, ref transformLookup))
@@ -127,7 +116,8 @@ namespace Systems.State
                 // Observing only rotated the body. Resume the saved destination or wait.
                 // A stale Observe decision must not restart recovery every frame.
                 if (currentState == CitizenState.Observing)
-                    currentState = navigationLookup.HasComponent(entity) ? CitizenState.Walking : CitizenState.Idle;
+                    currentState = mode == LifeMode.Normal && navigationLookup.HasComponent(entity)
+                        ? CitizenState.Walking : CitizenState.Idle;
 
                 if (currentState == CitizenState.Walking &&
                     navigationLookup.HasComponent(entity) &&
@@ -136,6 +126,30 @@ namespace Systems.State
                     currentState = CitizenState.Idle;
                 }
             }
+        }
+
+        private static void EnterSurvival(Entity entity, ref LifeMode mode, CitizenState state,
+            ref ComponentLookup<CitizenNavigation> navigation)
+        {
+            if (mode == LifeMode.Survival)
+                return;
+
+            mode = LifeMode.Survival;
+            if (state != CitizenState.Panic && state != CitizenState.Fighting)
+                ClearDestination(entity, ref navigation);
+        }
+
+        private static void ClearDestination(Entity entity, ref ComponentLookup<CitizenNavigation> navigation)
+        {
+            if (!navigation.TryGetComponent(entity, out var route))
+                return;
+
+            // Keep the individual random stream and movement preferences.
+            route.Recovery = default;
+            route.CurrentPoint = Entity.Null;
+            route.TargetPosition = default;
+            route.PanicTargetSet = route.RouteEnded = 0;
+            navigation[entity] = route;
         }
 
         private static void BeginPeriod(

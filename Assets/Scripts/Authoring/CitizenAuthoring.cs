@@ -45,6 +45,7 @@ namespace Authoring
                     AddComponent<InitialZombieTag>(entity);
                 
                 AddComponent<Citizen>(entity);
+                AddComponent<CitizenLifeMode>(entity);
                 AddComponent<CitizenMelee>(entity);
                 AddComponent<LocalObstacleAvoidance>(entity);
                 AddComponent<MovementProgress>(entity);

@@ -71,6 +71,7 @@ namespace Systems
                 });
                 
                 ecb.RemoveComponent<Citizen>(entity);
+                ecb.RemoveComponent<CitizenLifeMode>(entity);
                 ecb.RemoveComponent<CitizenHealth>(entity);
                 ecb.RemoveComponent<CitizenMelee>(entity);
                 ecb.RemoveComponent<CitizenMovement>(entity);

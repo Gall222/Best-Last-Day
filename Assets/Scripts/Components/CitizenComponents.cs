@@ -4,6 +4,17 @@ using Unity.Mathematics;
 
 namespace Components
 {
+    public enum LifeMode : byte
+    {
+        Normal = 0,
+        Survival = 1
+    }
+
+    public struct CitizenLifeMode : IComponentData
+    {
+        public LifeMode Value;
+    }
+
     public enum CitizenState
     {
         Walking,
