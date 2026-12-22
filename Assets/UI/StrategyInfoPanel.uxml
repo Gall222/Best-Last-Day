@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="StrategyInfoPanel.uss" />
+    <ui:VisualElement name="building-counters" picking-mode="Ignore" />
     <ui:VisualElement name="sidebar">
         <ui:VisualElement class="header">
             <ui:Label name="title" />

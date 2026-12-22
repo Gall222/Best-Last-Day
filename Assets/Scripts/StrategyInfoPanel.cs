@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
+[DefaultExecutionOrder(150)] // Project counters after camera motion and world selection.
 [RequireComponent(typeof(UIDocument))]
 [DisallowMultipleComponent]
 public sealed class StrategyInfoPanel : MonoBehaviour
@@ -25,6 +26,12 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     private Foldout occupants;
     private ListView people;
     private readonly List<(Entity entity, string label)> rows = new();
+    private readonly BuildingPopulationSnapshot population = new();
+    private BuildingCountersView counters;
+    private bool countersDirty;
+
+    internal static bool BlocksSelection() => BlocksPointer() ||
+        (active && Mouse.current != null && active.counters.BlocksSelection(Mouse.current.position.ReadValue()));
 
     internal static bool BlocksPointer()
     {
@@ -46,13 +53,15 @@ public sealed class StrategyInfoPanel : MonoBehaviour
         if (!selection) selection = FindAnyObjectByType<StrategySelectionController>();
         var root = GetComponent<UIDocument>().rootVisualElement;
         sidebar = root?.Q("sidebar");
-        if (!selection || sidebar == null)
+        var layer = root?.Q("building-counters");
+        if (!selection || sidebar == null || layer == null)
         {
             Debug.LogError("Назначьте StrategyInfoPanel.uxml и StrategySelectionController.", this);
             enabled = false;
             return;
         }
         root.pickingMode = PickingMode.Ignore;
+        counters = new BuildingCountersView(layer, selection);
         content = sidebar.Q<ScrollView>("content");
         title = sidebar.Q<Label>("title");
         summary = sidebar.Q<Label>("summary");
@@ -79,6 +88,9 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     {
         if (active != this) return;
         active = null;
+        counters.Dispose();
+        counters = null;
+        population.Refresh(null, Entity.Null, rows);
         if (selection) selection.SelectionChanged -= Changed;
         occupants.UnregisterValueChangedCallback(Expand);
         close.clicked -= Close;
@@ -119,17 +131,32 @@ public sealed class StrategyInfoPanel : MonoBehaviour
 
     private void Update()
     {
-        if (current != Entity.Null && Time.unscaledTimeAsDouble >= nextRefresh) Refresh();
+        if (population.Source != World.DefaultGameObjectInjectionWorld ||
+            Time.unscaledTimeAsDouble >= nextRefresh) Refresh();
+    }
+
+    private void LateUpdate()
+    {
+        if (countersDirty)
+        {
+            counters.Refresh(population);
+            countersDirty = false;
+        }
+        counters.Position();
     }
 
     private void Refresh()
     {
-        if (!Valid()) { Hide(); return; }
+        bool valid = Valid();
+        population.Refresh(World.DefaultGameObjectInjectionWorld,
+            valid && occupants.value ? current : Entity.Null, rows);
+        countersDirty = true;
         nextRefresh = Time.unscaledTimeAsDouble + refreshInterval;
+        if (!valid) { Hide(); return; }
         var reader = new SelectionInfoReader(world);
         bool house = reader.Read(current, out Building building);
-        rows.Clear();
-        var data = house ? reader.House(current, building, occupants.value ? rows : null) : reader.Character(current);
+        population.Buildings.TryGetValue(current, out var stats);
+        var data = house ? reader.House(current, building, stats) : reader.Character(current);
         sidebar.style.display = DisplayStyle.Flex;
         title.text = data.Title;
         summary.text = data.Summary;

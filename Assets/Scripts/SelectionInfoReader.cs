@@ -1,7 +1,5 @@
-using System.Collections.Generic;
 using System.Text;
 using Components;
-using Systems;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -62,9 +60,15 @@ internal readonly struct SelectionInfoReader
     private bool Dead(Entity e) => (Read(e, out CitizenStateComponent s) && s.Value == CitizenState.Dead) ||
         (Health(e, out float hp, out _) && hp <= 0);
 
-    private bool IndoorOpponent(Entity e, InsideBuilding inside) =>
-        Belongs(inside.IndoorTarget, inside.Building) && Monster(e) != Monster(inside.IndoorTarget) &&
-        !Dead(e) && !Dead(inside.IndoorTarget);
+    internal enum IndoorActivity { None, Searching, Fighting }
+
+    internal IndoorActivity Activity(Entity e, InsideBuilding inside)
+    {
+        Entity target = inside.IndoorTarget;
+        if (!Belongs(target, inside.Building) || Monster(e) == Monster(target) || Dead(e) || Dead(target))
+            return IndoorActivity.None;
+        return inside.SearchUntil > now ? IndoorActivity.Searching : IndoorActivity.Fighting;
+    }
 
     private static string Point(float3 p) => $"X {p.x:0.0}   Z {p.z:0.0}";
 
@@ -186,9 +190,10 @@ internal readonly struct SelectionInfoReader
         }
         if (indoors)
         {
-            bool opponent = IndoorOpponent(e, inside);
-            action = opponent ? (inside.SearchUntil > now ? "Поиск внутри" : "Внутренний бой") : "В здании";
-            target = opponent ? Name(inside.IndoorTarget) : "—";
+            var activity = Activity(e, inside);
+            action = activity == IndoorActivity.Fighting ? "Внутренний бой" :
+                activity == IndoorActivity.Searching ? "Поиск внутри" : "В здании";
+            target = activity == IndoorActivity.None ? "—" : Name(inside.IndoorTarget);
         }
         if (dead) { action = "Погиб"; target = "—"; }
         else if (!indoors && hasBody && body.State != BodyState.Standing) action = body.State.ToString();
@@ -198,30 +203,17 @@ internal readonly struct SelectionInfoReader
         return data;
     }
 
-    public Info House(Entity e, Building building, List<(Entity entity, string label)> rows)
+    public string ResidentLabel(Entity person)
     {
-        using var residents = em.CreateEntityQuery(ComponentType.ReadOnly<InsideBuilding>(), ComponentType.ReadOnly<CitizenStateComponent>());
-        using var counts = BuildingPopulation.Collect(em, residents);
-        counts.TryGetValue(e, out var count);
-        bool conflict = count.Humans > 0 && count.Monsters > 0;
-        string combat = conflict ? "Противники внутри" : "Нет";
-        if (rows != null || conflict)
-        {
-            using var people = residents.ToEntityArray(Allocator.Temp);
-            foreach (var person in people)
-            {
-                var inside = em.GetComponentData<InsideBuilding>(person);
-                if (inside.Building != e) continue;
-                if (conflict && IndoorOpponent(person, inside) && inside.SearchUntil <= now)
-                {
-                    combat = "Идёт бой";
-                    if (rows == null) break;
-                }
-                if (rows == null) continue;
-                string status = Dead(person) ? "погиб" : Health(person, out float hp, out _) ? $"{hp:0.#} HP" : "—";
-                rows.Add((person, $"{Name(person)}   ·   {status}"));
-            }
-        }
+        string status = Dead(person) ? "погиб" : Health(person, out float hp, out _) ? $"{hp:0.#} HP" : "—";
+        return $"{Name(person)}   ·   {status}";
+    }
+
+    public Info House(Entity e, Building building, BuildingPopulationSnapshot.Entry entry)
+    {
+        var count = entry.Count;
+        string combat = entry.Fighting ? "Идёт бой" :
+            count.Humans > 0 && count.Monsters > 0 ? "Противники внутри" : "Нет";
         var doors = new StringBuilder();
         using var query = em.CreateEntityQuery(ComponentType.ReadOnly<BuildingEntrance>());
         using var entrances = query.ToEntityArray(Allocator.Temp);

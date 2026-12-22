@@ -138,7 +138,7 @@ public sealed class StrategySelectionController : MonoBehaviour
         if (world != null && world.IsCreated && _strategy.isActiveAndEnabled && _camera.isActiveAndEnabled &&
             _point != null && _point.enabled && _click != null && _click.WasPressedThisFrame() &&
             Mouse.current is { } mouse && mouse.leftButton.wasPressedThisFrame &&
-            !StrategyInfoPanel.BlocksPointer() &&
+            !StrategyInfoPanel.BlocksSelection() &&
             (!EventSystem.current || !EventSystem.current.IsPointerOverGameObject(mouse.deviceId)))
         {
             var pixel = _point.ReadValue<Vector2>();
@@ -153,7 +153,7 @@ public sealed class StrategySelectionController : MonoBehaviour
         if (_line && SelectedEntity != Entity.Null) UpdateMarker();
     }
 
-    private bool TryPhysics(World world, out PhysicsWorldSingleton physics)
+    internal bool TryPhysics(World world, out PhysicsWorldSingleton physics)
     {
         var em = world.EntityManager;
         if (_queryWorld != world)

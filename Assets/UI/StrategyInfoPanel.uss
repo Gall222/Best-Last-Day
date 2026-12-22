@@ -1,3 +1,50 @@
+#building-counters {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+.building-counter {
+    position: absolute;
+    left: 0;
+    top: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(12, 21, 31, 0.92);
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: rgba(115, 151, 179, 0.55);
+}
+.building-counter.combat { border-color: rgb(255, 151, 45); }
+.building-counter Label {
+    margin: 0 4px;
+    padding: 0 0 0 11px;
+    height: 20px;
+    -unity-text-align: middle-right;
+    font-size: 15px;
+    -unity-font-style: bold;
+}
+.building-counter Label > VisualElement {
+    position: absolute;
+    left: 0;
+    top: 6px;
+    width: 7px;
+    height: 7px;
+}
+.human-count > VisualElement { background-color: rgb(105, 239, 150); border-radius: 4px; }
+.monster-count > VisualElement { background-color: rgb(255, 103, 107); rotate: 45deg; }
+.building-counter .dead-count > VisualElement {
+    top: 5px;
+    height: 10px;
+    border-radius: 4px 4px 0 0;
+    background-color: rgb(185, 193, 202);
+}
+.dead-count { color: rgb(185, 193, 202); }
+.human-count { color: rgb(105, 239, 150); }
+.monster-count { color: rgb(255, 103, 107); }
 #sidebar {
     position: absolute;
     right: 14px;
