@@ -72,11 +72,13 @@ namespace Systems.Zombie
                 Settings = virusConfig.Wandering.Speed > 0f ? virusConfig.Wandering : ZombieWanderSettings.Create()
             };
             NativeParallelMultiHashMap<int2, NeighborGridEntry> grid = default;
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             foreach (var (transform, movement, target, attack, knockdown, obstacles, progress, entity)
                      in SystemAPI.Query<RefRW<LocalTransform>, RefRW<InfectedMovement>, RefRO<InfectedTarget>,
                              RefRO<ZombieAttack>, RefRO<KnockdownTarget>, RefRW<LocalObstacleAvoidance>,
                              RefRW<MovementProgress>>().WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
+                if (CharacterControl.Owned(controls, entity)) continue;
                 ref var local = ref obstacles.ValueRW;
                 ref var sample = ref progress.ValueRW;
                 ref var mover = ref movement.ValueRW;

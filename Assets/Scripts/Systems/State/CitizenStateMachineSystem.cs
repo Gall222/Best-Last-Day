@@ -17,6 +17,8 @@ namespace Systems.State
             );
 
             var timers = SystemAPI.GetComponentLookup<CitizenEmotionTimer>();
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
+            var fighters = SystemAPI.GetComponentLookup<CitizenMelee>(true);
             var navigationLookup =
                 SystemAPI.GetComponentLookup<CitizenNavigation>();
             var transformLookup =
@@ -44,6 +46,17 @@ namespace Systems.State
                 ref var mode = ref life.ValueRW.Value;
                 if ((currentDecision.Reactions & (ReactionFlags.Victim | ReactionFlags.Witness)) != 0)
                     EnterSurvival(entity, ref mode, currentState, ref navigationLookup);
+
+                bool finishing = fighters.TryGetComponent(entity, out var swing) && swing.FinishBeforeAI;
+                if (CharacterControl.Owned(controls, entity) || finishing)
+                {
+                    currentState = finishing ? CitizenState.Fighting : CitizenState.Idle;
+                    continue;
+                }
+                if (mode == LifeMode.Normal && currentState == CitizenState.Idle &&
+                    navigationLookup.TryGetComponent(entity, out var resume) &&
+                    resume.Recovery.WaitingForRoute == WalkRouteWait.Restore)
+                    currentState = CitizenState.Walking;
 
                 if (mode == LifeMode.Survival && currentState == CitizenState.Walking)
                     currentState = CitizenState.Idle;

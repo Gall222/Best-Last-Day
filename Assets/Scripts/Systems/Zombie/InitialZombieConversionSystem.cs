@@ -31,6 +31,7 @@ namespace Systems.Zombie
             var navigationLookup =
                 SystemAPI.GetComponentLookup<CitizenNavigation>(true);
             var panicRoutes = SystemAPI.GetComponentLookup<CitizenPanicNavigation>(true);
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
 
             EntityCommandBuffer ecb =
                 new EntityCommandBuffer(Allocator.Temp);
@@ -40,6 +41,8 @@ namespace Systems.Zombie
                          .WithAll<InitialZombieTag, Citizen>()
                          .WithEntityAccess())
             {
+                // A pending initial conversion cannot be claimed. Wait for release if already owned.
+                if (CharacterControl.Owned(controls, entity)) continue;
                 InfectedComponentFactory.AddComponents(
                     ecb,
                     entity,

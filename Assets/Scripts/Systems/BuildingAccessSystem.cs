@@ -32,6 +32,7 @@ namespace Systems
                 return;
 
             var em = state.EntityManager;
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             using var commands = new EntityCommandBuffer(Allocator.Temp);
             var population = BuildingPopulation.Collect(em, _residents);
             using var engaged = new NativeHashSet<Entity>(1, Allocator.Temp);
@@ -57,6 +58,7 @@ namespace Systems
                          RefRO<LocalTransform>, RefRO<CitizenHealth>, RefRO<CitizenLifeMode>>()
                          .WithAll<Citizen>().WithNone<InsideBuilding, ZombieTag>().WithEntityAccess())
             {
+                if (CharacterControl.Owned(controls, entity)) continue;
                 ref var plan = ref intent.ValueRW;
                 if (plan.Type != CitizenIntentType.SeekShelter || plan.Suspended != 0 ||
                     life.ValueRO.Value != LifeMode.Survival || status.ValueRO.Value != CitizenState.Idle ||
@@ -185,6 +187,7 @@ namespace Systems
         {
             var em = state.EntityManager;
             var sight = new LineOfSight(world, SystemAPI.GetComponentLookup<SightTransparent>(true));
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             SystemAPI.TryGetSingleton<ZombieVirusConfig>(out var virus);
             float radius = virus.EffectiveDetectionRadius;
             float radiusSq = radius * radius;
@@ -210,6 +213,7 @@ namespace Systems
                     target.ValueRW.WitnessedEntrance = arrival.Entrance;
                 }
 
+                if (CharacterControl.Owned(controls, entity)) continue;
                 var entrance = target.ValueRO.KnownEntrance;
                 if (entrance == Entity.Null || !target.ValueRO.HasMemory ||
                     attack.ValueRO.State != ZombieAttackState.None || attack.ValueRO.HitPending != 0 ||

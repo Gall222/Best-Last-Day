@@ -33,6 +33,7 @@ namespace Systems.Navigation
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
             var navigationLookup = SystemAPI.GetComponentLookup<CitizenNavigation>();
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             var entrances = SystemAPI.GetComponentLookup<BuildingEntrance>(true);
             var routes = SystemAPI.GetComponentLookup<CitizenPanicNavigation>(true);
             var panicPoints = SystemAPI.GetComponentLookup<PanicPoint>(true);
@@ -107,6 +108,7 @@ namespace Systems.Navigation
                          RefRW<LocalObstacleAvoidance>,
                          RefRW<MovementProgress>>().WithNone<InsideBuilding>().WithEntityAccess())
             {
+                if (CharacterControl.Owned(controls, entity)) continue;
                 CitizenState currentState = citizenState.ValueRO.Value;
                 ref var local = ref obstacles.ValueRW;
                 ref var sample = ref progress.ValueRW;
@@ -231,12 +233,13 @@ namespace Systems.Navigation
             if (!SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var meleeConfig))
                 return;
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             foreach (var (transform, movement, melee, status, obstacles, progress, entity) in
                      SystemAPI.Query<RefRW<LocalTransform>, RefRO<CitizenMovement>, RefRW<CitizenMelee>,
                          RefRO<CitizenStateComponent>, RefRW<LocalObstacleAvoidance>, RefRW<MovementProgress>>()
                          .WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
             {
-                if (status.ValueRO.Value != CitizenState.Fighting)
+                if (status.ValueRO.Value != CitizenState.Fighting || CharacterControl.Owned(controls, entity))
                     continue;
                 ref var local = ref obstacles.ValueRW;
                 ref var sample = ref progress.ValueRW;

@@ -35,14 +35,16 @@ namespace Systems.State
             var buildings = SystemAPI.GetComponentLookup<Building>(true);
             var locals = SystemAPI.GetComponentLookup<LocalObstacleAvoidance>(true);
             var progress = SystemAPI.GetComponentLookup<MovementProgress>(true);
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             var demand = new NativeHashMap<Entity, int>(math.max(1, _entrances.CalculateEntityCount()),
                 state.WorldUpdateAllocator);
 
             // Count committed approaches across all doors, not reservations or actual occupants.
-            foreach (var (intent, life, status, body) in
+            foreach (var (intent, life, status, body, entity) in
                      SystemAPI.Query<RefRO<CitizenIntent>, RefRO<CitizenLifeMode>,
-                         RefRO<CitizenStateComponent>, RefRO<KnockdownTarget>>().WithAll<Citizen>().WithNone<InsideBuilding>())
+                         RefRO<CitizenStateComponent>, RefRO<KnockdownTarget>>().WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
             {
+                if (CharacterControl.Owned(controls, entity)) continue;
                 if (life.ValueRO.Value == LifeMode.Survival && status.ValueRO.Value == CitizenState.Idle &&
                     body.ValueRO.State == BodyState.Standing && intent.ValueRO.Suspended == 0 &&
                     doors.TryGetComponent(intent.ValueRO.TargetEntrance, out var door))
@@ -55,6 +57,7 @@ namespace Systems.State
                          RefRO<KnockdownTarget>, RefRO<LocalTransform>, RefRO<AgentPerception>>()
                          .WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
             {
+                if (CharacterControl.Owned(controls, entity)) continue;
                 ref var plan = ref intent.ValueRW;
                 if (life.ValueRO.Value != LifeMode.Survival || status.ValueRO.Value == CitizenState.Dead ||
                     status.ValueRO.Value == CitizenState.Zombie)

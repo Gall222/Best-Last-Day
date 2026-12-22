@@ -20,6 +20,7 @@ namespace Components
         public byte Moving;
         public byte HitPending;
         public byte HitConsumed;
+        public bool FinishBeforeAI;
         public Entity KnockdownVictim;
 
         public void EndSwing(float cooldown)

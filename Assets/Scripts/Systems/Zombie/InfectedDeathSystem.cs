@@ -22,8 +22,6 @@ namespace Systems.Zombie
                     continue;
 
                 status.ValueRW.Value = CitizenState.Dead;
-                if (SystemAPI.HasComponent<CharacterControl>(entity))
-                    commands.SetComponent(entity, default(CharacterControl));
                 // ZombieTag denotes an active threat. Keep appearance, skin and physical state.
                 commands.RemoveComponent<ZombieTag>(entity);
                 commands.RemoveComponent<InfectedTarget>(entity);

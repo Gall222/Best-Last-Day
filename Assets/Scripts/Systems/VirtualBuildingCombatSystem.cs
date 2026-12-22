@@ -40,6 +40,7 @@ namespace Systems
             _nextStep = now + config.SimulationInterval;
 
             var em = state.EntityManager;
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             int count = _residents.CalculateEntityCount();
             using var groups = new NativeParallelMultiHashMap<Entity, Entity>(count, Allocator.Temp);
             using var buildings = new NativeList<Entity>(Allocator.Temp);
@@ -75,7 +76,7 @@ namespace Systems
                         hiding.Add(entity);
                         continue;
                     }
-                    fighters.Add(entity);
+                    if (!CharacterControl.Owned(controls, entity)) fighters.Add(entity);
                 }
 
                 if (monsters.IsEmpty || (defenders.IsEmpty && hiding.IsEmpty))

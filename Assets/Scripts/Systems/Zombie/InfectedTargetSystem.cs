@@ -58,15 +58,21 @@ namespace Systems.Zombie
             float exclusionDuration = config.Movement.ExclusionDuration > 0f
                 ? config.Movement.ExclusionDuration : InfectedMovementConfig.DefaultExclusion;
 
-            foreach (var (target, transform, attack, body, local, progress, excluded) in
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
+            foreach (var (target, transform, attack, body, local, progress, excluded, entity) in
                      SystemAPI.Query<RefRW<InfectedTarget>, RefRO<LocalTransform>, RefRO<ZombieAttack>,
                          RefRO<KnockdownTarget>, RefRO<LocalObstacleAvoidance>, RefRO<MovementProgress>,
                          DynamicBuffer<InfectedTargetExclusion>>()
-                         .WithAll<ZombieTag>().WithNone<InsideBuilding>())
+                         .WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 ref var pursuit = ref target.ValueRW;
                 var origin = transform.ValueRO.Position;
                 bool locked = attack.ValueRO.State != ZombieAttackState.None || attack.ValueRO.HitPending != 0;
+                if (CharacterControl.Owned(controls, entity))
+                {
+                    if (!locked) pursuit = default;
+                    continue;
+                }
                 bool standing = body.ValueRO.State == BodyState.Standing;
                 bool escaping = standing && local.ValueRO.Phase == ObstacleAvoidancePhase.Escaping;
                 bool blocked = standing && !escaping && progress.ValueRO.Blocked != 0;

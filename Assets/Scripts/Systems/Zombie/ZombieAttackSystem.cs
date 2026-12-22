@@ -15,6 +15,7 @@ namespace Systems.Zombie
         public void OnUpdate(ref SystemState state)
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
 
             var stateLookup =
                 SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
@@ -36,7 +37,8 @@ namespace Systems.Zombie
                          .WithAll<ZombieTag>().WithNone<InsideBuilding>()
                          .WithEntityAccess())
             {
-                if (knockdown.ValueRO.State != BodyState.Standing)
+                bool owned = CharacterControl.Owned(controls, entity);
+                if (!owned && knockdown.ValueRO.State != BodyState.Standing)
                     continue;
 
                 ref ZombieAttack attackData = ref attack.ValueRW;
@@ -47,7 +49,7 @@ namespace Systems.Zombie
                 );
 
                 // Не начинаем новую атаку, пока текущая не завершена.
-                if (attackData.State != ZombieAttackState.None)
+                if (owned || attackData.State != ZombieAttackState.None)
                     continue;
 
                 // Сначала завершаем hit-событие предыдущей атаки.

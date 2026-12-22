@@ -52,7 +52,7 @@ namespace Systems.Zombie
         {
             ecb.AddComponent<ZombieTag>(entity);
             ecb.AddComponent(entity, new CharacterTeam { Value = Team.Infection });
-            ecb.AddComponent(entity, default(CharacterControl));
+            // Converted citizens keep the existing, already released CharacterControl.
             // Add with a value also overwrites a former citizen's state at playback.
             ecb.AddComponent(entity, default(LocalObstacleAvoidance));
             ecb.AddComponent(entity, default(MovementProgress));

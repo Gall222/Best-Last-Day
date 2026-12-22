@@ -17,6 +17,7 @@ namespace Systems
             bool configured = SystemAPI.TryGetSingleton<AgentPerceptionConfig>(out var config);
             bool meleeConfigured = SystemAPI.HasSingleton<CitizenMeleeConfig>();
             var fighters = SystemAPI.GetComponentLookup<CitizenMelee>(true);
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             var timers = SystemAPI.GetComponentLookup<CitizenEmotionTimer>(true);
             var movements = SystemAPI.GetComponentLookup<CitizenMovement>(true);
             var zombies = SystemAPI.GetComponentLookup<ZombieTag>(true);
@@ -42,6 +43,17 @@ namespace Systems
                 var p = personality.ValueRO;
 
                 var emotion = citizenState.ValueRO.Value;
+                if (CharacterControl.Owned(controls, entity) ||
+                    (fighters.TryGetComponent(entity, out var swing) && swing.FinishBeforeAI))
+                {
+                    currentDecision = new AgentDecision
+                    {
+                        Cooldown = math.max(0f, currentDecision.Cooldown - deltaTime),
+                        Reactions = perceptionData.IsAttackVictim != 0 ? ReactionFlags.Victim :
+                            perceptionData.WitnessedAttack != 0 ? ReactionFlags.Witness : ReactionFlags.None
+                    };
+                    continue;
+                }
                 if (!configured || emotion == CitizenState.Dead || emotion == CitizenState.Zombie)
                 {
                     currentDecision = default;

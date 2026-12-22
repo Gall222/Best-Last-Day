@@ -11,6 +11,8 @@
         <ui:Button name="group-back" text="Вернуться к группе" />
         <ui:ScrollView name="content" horizontal-scroller-visibility="Hidden">
             <ui:ProgressBar name="health" low-value="0" high-value="1" />
+            <ui:Label name="owner" class="place" />
+            <ui:Button name="control" />
             <ui:Label text="Сводка" class="heading" />
             <ui:Label name="summary" class="data" />
             <ui:Label name="section" class="heading" />

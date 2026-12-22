@@ -25,5 +25,8 @@ namespace Components
     {
         // Zero is reserved for AI, independently of the character's team.
         public int PlayerId;
+
+        public static bool Owned(in ComponentLookup<CharacterControl> controls, Entity entity) =>
+            controls.TryGetComponent(entity, out var control) && control.PlayerId != 0;
     }
 }

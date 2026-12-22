@@ -18,18 +18,26 @@ namespace Systems
         {
             bool configured = SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var config);
             var zombies = SystemAPI.GetComponentLookup<ZombieTag>(true);
+            var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
             var probe = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics)
                 ? new MovementObstacleProbe(physics.CollisionWorld) : MovementObstacleProbe.Disabled;
             float dt = SystemAPI.Time.DeltaTime;
 
-            foreach (var (melee, decision, status, body, transform) in
+            foreach (var (melee, decision, status, body, transform, entity) in
                      SystemAPI.Query<RefRW<CitizenMelee>, RefRO<AgentDecision>, RefRO<CitizenStateComponent>,
-                         RefRO<KnockdownTarget>, RefRO<LocalTransform>>().WithAll<Citizen>().WithNone<InsideBuilding>())
+                         RefRO<KnockdownTarget>, RefRO<LocalTransform>>().WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 ref var swing = ref melee.ValueRW;
                 swing.Cooldown = math.max(0f, swing.Cooldown - dt);
                 swing.Moving = 0;
+                if (swing.FinishBeforeAI || CharacterControl.Owned(controls, entity))
+                {
+                    if (swing.Phase == MeleePhase.Finished ||
+                        (swing.Phase != MeleePhase.Ready && body.ValueRO.State != BodyState.Standing))
+                        swing.EndSwing(config.Cooldown);
+                    continue;
+                }
                 Entity victim = decision.ValueRO.Target;
                 if (!configured || status.ValueRO.Value != CitizenState.Fighting ||
                     body.ValueRO.State != BodyState.Standing || !zombies.HasComponent(victim) ||

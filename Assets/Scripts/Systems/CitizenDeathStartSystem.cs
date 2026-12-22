@@ -51,8 +51,6 @@ namespace Systems
                     entityManager.GetComponentData<CitizenStateComponent>(entity);
 
                 citizenState.Value = CitizenState.Dead;
-                if (entityManager.HasComponent<CharacterControl>(entity))
-                    entityManager.SetComponentData(entity, default(CharacterControl));
                 
                 entityManager.SetComponentData(
                     entity,

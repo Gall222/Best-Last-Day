@@ -4,6 +4,7 @@ using Unity.Entities;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using Systems;
 
 [DefaultExecutionOrder(150)] // Project counters after camera motion and world selection.
 [RequireComponent(typeof(UIDocument))]
@@ -23,6 +24,10 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     private Label title, summary, section, details, location;
     private ProgressBar health;
     private Button close, back;
+    private Label owner;
+    private Button control;
+    private CharacterControlSystem.Action displayedAction;
+    private int displayedPlayer;
     private Foldout occupants;
     private ListView people;
     private VisualElement box;
@@ -97,6 +102,9 @@ public sealed class StrategyInfoPanel : MonoBehaviour
         details = sidebar.Q<Label>("details");
         location = sidebar.Q<Label>("location");
         health = sidebar.Q<ProgressBar>("health");
+        owner = sidebar.Q<Label>("owner");
+        control = sidebar.Q<Button>("control");
+        control.clicked += RequestControl;
         close = sidebar.Q<Button>("close");
         back = sidebar.Q<Button>("back");
         occupants = sidebar.Q<Foldout>("occupants");
@@ -125,6 +133,7 @@ public sealed class StrategyInfoPanel : MonoBehaviour
         if (selection) selection.SelectionChanged -= Changed;
         occupants.UnregisterValueChangedCallback(Expand);
         close.clicked -= Close;
+        control.clicked -= RequestControl;
         back.clicked -= ReturnToBuilding;
         people.itemsSource = null;
         Hide();
@@ -203,6 +212,7 @@ public sealed class StrategyInfoPanel : MonoBehaviour
         bool house = reader.Read(subject, out Building building);
         population.Buildings.TryGetValue(current, out var stats);
         var data = house ? reader.House(subject, building, stats) : reader.Character(subject);
+        UpdateControl(subject, house, reader);
         title.text = data.Title;
         summary.text = data.Summary;
         section.text = data.Section;
@@ -219,6 +229,32 @@ public sealed class StrategyInfoPanel : MonoBehaviour
             people.RefreshItems();
         }
         else occupants.text = "Обитатели";
+    }
+
+    private void UpdateControl(Entity subject, bool house, SelectionInfoReader reader)
+    {
+        owner.style.display = control.style.display = house ? DisplayStyle.None : DisplayStyle.Flex;
+        displayedAction = CharacterControlSystem.Action.Unavailable;
+        if (house) return;
+        var system = world.GetExistingSystemManaged<CharacterControlSystem>();
+        LocalPlayer player = default;
+        if (system != null) displayedAction = system.Available(subject, out player);
+        displayedPlayer = player.PlayerId;
+        string name = !reader.Read(subject, out CharacterControl actual) ? "—" :
+            actual.PlayerId == 0 ? "ИИ" : $"Игрок #{actual.PlayerId}";
+        owner.text = $"Управление   {name}";
+        control.text = displayedAction == CharacterControlSystem.Action.Release ? "Освободить управление" :
+            player.Team == Team.Infection ? "Вселиться" : "Взять управление";
+        control.SetEnabled(displayedAction != CharacterControlSystem.Action.Unavailable);
+    }
+
+    private void RequestControl()
+    {
+        if (!Valid() || displayedAction == CharacterControlSystem.Action.Unavailable) return;
+        Entity subject = selection.SelectedEntities.Count > 1 ? inspected : current;
+        if (subject == Entity.Null || !selection.SelectedEntities.Contains(subject)) return;
+        world.GetExistingSystemManaged<CharacterControlSystem>()?.Request(displayedPlayer, subject, displayedAction);
+        control.SetEnabled(false);
     }
 
     private VisualElement MakeMember()
