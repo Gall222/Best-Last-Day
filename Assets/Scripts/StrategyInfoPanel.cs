@@ -19,6 +19,7 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     private double nextRefresh;
     private World world;
     private Entity current;
+    private VisualElement documentRoot;
     private VisualElement sidebar;
     private ScrollView content;
     private Label title, summary, section, details, location;
@@ -78,6 +79,7 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     {
         if (!selection) selection = FindAnyObjectByType<StrategySelectionController>();
         var root = GetComponent<UIDocument>().rootVisualElement;
+        documentRoot = root;
         sidebar = root?.Q("sidebar");
         var layer = root?.Q("building-counters");
         if (!selection || sidebar == null || layer == null)
@@ -179,6 +181,9 @@ public sealed class StrategyInfoPanel : MonoBehaviour
 
     private void LateUpdate()
     {
+        bool hidden = selection && selection.InThirdPerson;
+        documentRoot.style.display = hidden ? DisplayStyle.None : DisplayStyle.Flex;
+        if (hidden) return;
         if (countersDirty)
         {
             counters.Refresh(population);

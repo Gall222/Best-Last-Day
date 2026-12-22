@@ -93,7 +93,14 @@ namespace Visuals.Managers
                     if (local.MovementContext == (byte)MovementContext.Shelter && local.ShelterMoving != 0)
                         visualState = CitizenState.Panic; // Existing SlowRun clip, visual only.
                 }
-                _citizenVisualUpdater.Update(visual, visualState, bodyState, showTerrified);
+                var locomotion = CitizenAnimationState.None;
+                if (!fighting && entityManager.HasComponent<CharacterInput>(entity))
+                {
+                    var command = entityManager.GetComponentData<CharacterInput>(entity);
+                    locomotion = !command.Moved ? CitizenAnimationState.Idle :
+                        command.Sprint ? CitizenAnimationState.SlowRun : CitizenAnimationState.Walking;
+                }
+                _citizenVisualUpdater.Update(visual, visualState, bodyState, showTerrified, locomotion);
             }
 
             _knockdownReporter.Update(

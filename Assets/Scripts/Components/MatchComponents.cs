@@ -21,6 +21,14 @@ namespace Components
         public Team Value;
     }
 
+    // Present only on the local character with direct movement support.
+    public struct CharacterInput : IComponentData
+    {
+        public Unity.Mathematics.float3 Direction;
+        public bool Sprint;
+        public bool Moved; // Result of the last simulated step, for presentation.
+    }
+
     public struct CharacterControl : IComponentData
     {
         // Zero is reserved for AI, independently of the character's team.

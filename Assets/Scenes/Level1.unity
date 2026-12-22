@@ -439,6 +439,20 @@ MonoBehaviour:
   minBoundsXZ: {x: -80, y: -125}
   maxBoundsXZ: {x: 55, y: 125}
   groundHeight: 0
+  thirdPerson:
+    distance: 4
+    minDistance: 1
+    maxDistance: 8
+    zoomStep: 0.5
+    focusHeight: 2
+    sensitivity: 0.15
+    minPitch: -25
+    maxPitch: 75
+    initialPitch: 16
+    followSmoothing: 0.06
+    distanceSmoothing: 0.18
+    obstacleRadius: 0.25
+    transitionDuration: 0.55
 --- !u!114 &330585549
 MonoBehaviour:
   m_ObjectHideFlags: 0

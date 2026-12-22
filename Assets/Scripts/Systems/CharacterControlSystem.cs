@@ -17,6 +17,7 @@ namespace Systems
         public enum Action { Unavailable, Take, Release }
 
         private readonly Queue<(int player, Entity character, Action action)> requests = new();
+        public Entity LocalCharacter { get; private set; }
         private EntityQuery players;
         private EntityQuery characters;
 
@@ -72,6 +73,10 @@ namespace Systems
                 if (control.ValueRO.PlayerId != 0 && !StreetCharacter(e))
                     control.ValueRW.PlayerId = 0;
 
+            if (LocalCharacter != Entity.Null && (Available(LocalCharacter, out _) != Action.Release ||
+                !EntityManager.HasComponent<Citizen>(LocalCharacter)))
+                DetachInput();
+
             while (requests.Count > 0)
             {
                 var (id, e, action) = requests.Dequeue();
@@ -79,7 +84,20 @@ namespace Systems
                 bool take = action == Action.Take;
                 EntityManager.SetComponentData(e, new CharacterControl { PlayerId = take ? id : 0 });
                 ResetAutonomy(e, take);
+                if (!take) DetachInput();
+                else if (EntityManager.HasComponent<Citizen>(e))
+                {
+                    LocalCharacter = e;
+                    EntityManager.AddComponentData(e, default(CharacterInput));
+                }
             }
+        }
+
+        private void DetachInput()
+        {
+            if (EntityManager.HasComponent<CharacterInput>(LocalCharacter))
+                EntityManager.RemoveComponent<CharacterInput>(LocalCharacter);
+            LocalCharacter = Entity.Null;
         }
 
         private void ResetAutonomy(Entity e, bool take)

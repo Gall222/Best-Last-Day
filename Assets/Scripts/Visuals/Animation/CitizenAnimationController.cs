@@ -21,7 +21,7 @@ namespace Visuals.Animation
             CitizenState citizenState,
             BodyState bodyState,
             LyingPose lyingPose,
-            bool showTerrified)
+            bool showTerrified, CitizenAnimationState locomotion = CitizenAnimationState.None)
         {
             if (visual == null || visual.Animator == null)
                 return;
@@ -34,6 +34,9 @@ namespace Visuals.Animation
                     showTerrified
                 );
 
+            if (bodyState == BodyState.Standing && citizenState == CitizenState.Idle &&
+                locomotion != CitizenAnimationState.None)
+                animationState = locomotion;
             _animatorDriver.Play(visual, animationState);
         }
         

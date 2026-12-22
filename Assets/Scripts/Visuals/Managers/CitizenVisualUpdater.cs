@@ -18,14 +18,14 @@ namespace Visuals.Managers
             CitizenVisualInstance visual,
             CitizenState state,
             KnockdownTarget bodyState,
-            bool showTerrified)
+            bool showTerrified, CitizenAnimationState locomotion = CitizenAnimationState.None)
         {
             _animationController.UpdateAnimation(
                 visual,
                 state,
                 bodyState.State,
                 bodyState.LyingPose,
-                showTerrified);
+                showTerrified, locomotion);
         }
     }
 }

@@ -123,9 +123,11 @@ public sealed class StrategySelectionController : MonoBehaviour
     }
 
     // The caller supplies the owning world; Entity indices alone can coincide across worlds.
+    public bool InThirdPerson => _strategy && _strategy.InThirdPerson;
+
     public bool TrySelect(World world, Entity entity)
     {
-        if (world == null || !world.IsCreated || world != World.DefaultGameObjectInjectionWorld ||
+        if (InThirdPerson || world == null || !world.IsCreated || world != World.DefaultGameObjectInjectionWorld ||
             entity == Entity.Null) return false;
         var em = world.EntityManager;
         if (!em.Exists(entity) || (!em.HasComponent<Building>(entity) &&
@@ -180,6 +182,12 @@ public sealed class StrategySelectionController : MonoBehaviour
     {
         var world = World.DefaultGameObjectInjectionWorld;
         ValidateSelection(world);
+        if (InThirdPerson)
+        {
+            CancelGesture();
+            HideMarkers();
+            return;
+        }
         if (world != null && world.IsCreated && _strategy.isActiveAndEnabled && _camera.isActiveAndEnabled &&
             _point != null && _point.enabled && _click != null && _click.enabled && Mouse.current is { } mouse)
             HandlePointer(world, mouse);

@@ -32,6 +32,8 @@ namespace Systems.Navigation
         public void OnUpdate(ref SystemState state)
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
+            var inputs = SystemAPI.GetComponentLookup<CharacterInput>();
+            SystemAPI.TryGetSingleton<LocalPlayer>(out var player);
             var navigationLookup = SystemAPI.GetComponentLookup<CitizenNavigation>();
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             var entrances = SystemAPI.GetComponentLookup<BuildingEntrance>(true);
@@ -108,7 +110,24 @@ namespace Systems.Navigation
                          RefRW<LocalObstacleAvoidance>,
                          RefRW<MovementProgress>>().WithNone<InsideBuilding>().WithEntityAccess())
             {
-                if (CharacterControl.Owned(controls, entity)) continue;
+                if (CharacterControl.Owned(controls, entity))
+                {
+                    if (inputs.TryGetComponent(entity, out var input))
+                    {
+                        input.Moved = false;
+                        if (controls[entity].PlayerId == player.PlayerId &&
+                            knockdownTarget.ValueRO.State == BodyState.Standing &&
+                            citizenState.ValueRO.Value == CitizenState.Idle && math.lengthsq(input.Direction) > 0f)
+                        {
+                            var correction = NeighborAvoidanceCalculator.Calculate(transform.ValueRO.Position,
+                                input.Direction, AvoidanceRadius, grid, entity);
+                            input.Moved = CitizenMovementController.MoveDirect(ref transform.ValueRW,
+                                movement.ValueRO, input, correction, deltaTime, obstacleProbe);
+                        }
+                        inputs[entity] = input;
+                    }
+                    continue;
+                }
                 CitizenState currentState = citizenState.ValueRO.Value;
                 ref var local = ref obstacles.ValueRW;
                 ref var sample = ref progress.ValueRW;
