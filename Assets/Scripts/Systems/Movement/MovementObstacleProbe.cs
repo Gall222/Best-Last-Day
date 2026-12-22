@@ -69,6 +69,28 @@ namespace Systems.Movement
             return true;
         }
 
+        private struct StepCollector : ICollector<ColliderCastHit>
+        {
+            public int FirstStatic;
+            public float3 Direction;
+            public ClosestHitCollector<ColliderCastHit> Closest;
+            public bool EarlyOutOnFirstHit => false;
+            public float MaxFraction => Closest.MaxFraction;
+            public int NumHits => Closest.NumHits;
+
+            public bool AddHit(ColliderCastHit hit)
+            {
+                // Unity reports fraction zero within its cast tolerance even when leaving.
+                // A tangent or outward translation cannot deepen contact with this convex
+                // leaf. Continue the sweep so every other wall/compound leaf still blocks.
+                if (hit.Fraction == 0f && hit.RigidBodyIndex >= FirstStatic &&
+                    Unit(hit.SurfaceNormal) && math.dot(Direction, hit.SurfaceNormal) >= 0f)
+                    return false;
+
+                return hit.Fraction <= MaxFraction && Closest.AddHit(hit);
+            }
+        }
+
         // Возвращает допустимую длину шага, не пересекающую окружение.
         public float LimitStep(
             float3 position,
@@ -91,19 +113,26 @@ namespace Systems.Movement
 
             Capsule(position, out float3 point1, out float3 point2);
 
-            if (!_collisionWorld.CapsuleCast(
+            var collector = new StepCollector
+            {
+                Direction = normalizedDirection,
+                FirstStatic = _collisionWorld.NumDynamicBodies,
+                Closest = new ClosestHitCollector<ColliderCastHit>(1f)
+            };
+            if (!_collisionWorld.CapsuleCastCustom(
                     point1,
                     point2,
                     Geometry.Radius,
                     normalizedDirection,
                     step,
-                    out hit,
+                    ref collector,
                     CollisionFilter.Default,
                     QueryInteraction.IgnoreTriggers))
             {
                 return step;
             }
 
+            hit = collector.Closest.ClosestHit;
             return math.max(0f, hit.Fraction * step - Geometry.ContactSkin);
         }
     }
