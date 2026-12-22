@@ -93,7 +93,7 @@ namespace Authoring
                     count++;
                     bool human = em.HasComponent<CitizenHealth>(entity);
                     float hp = human ? em.GetComponentData<CitizenHealth>(entity).Current :
-                        em.GetComponentData<ZombieHealth>(entity).Current;
+                        em.GetComponentData<InfectedHealth>(entity).Current;
                     bool dead = hp <= 0f || em.GetComponentData<CitizenStateComponent>(entity).Value == CitizenState.Dead;
                     string role = dead ? "Dead" : !human ? "Zombie" :
                         VirtualBuildingCombatSystem.Resists(em, entity, config) ? "Resist" : "Hide";
@@ -199,7 +199,7 @@ namespace Authoring
                 return;
             }
 
-            using var query = em.CreateEntityQuery(typeof(ZombieTag), typeof(ZombieHealth), typeof(ZombieTarget),
+            using var query = em.CreateEntityQuery(typeof(ZombieTag), typeof(InfectedHealth), typeof(InfectedTarget),
                 typeof(ZombieAttack), typeof(KnockdownTarget), typeof(LocalTransform),
                 ComponentType.Exclude<InsideBuilding>());
             using var zombies = query.ToEntityArray(Allocator.Temp);
@@ -209,7 +209,7 @@ namespace Authoring
             {
                 var attack = em.GetComponentData<ZombieAttack>(zombie);
                 if (attack.State != ZombieAttackState.None || attack.HitPending != 0 ||
-                    em.GetComponentData<ZombieHealth>(zombie).Current <= 0f ||
+                    em.GetComponentData<InfectedHealth>(zombie).Current <= 0f ||
                     em.GetComponentData<KnockdownTarget>(zombie).State != BodyState.Standing)
                     continue;
 
@@ -225,14 +225,14 @@ namespace Authoring
                 Debug.LogWarning($"No living, standing street zombie free of attacks or pending hits for {description}.");
                 return;
             }
-            if (Systems.Zombie.ZombieTargetFinder.IsExcluded(entrance, em.GetBuffer<ZombieTargetExclusion>(nearest, true)))
+            if (Systems.Zombie.InfectedTargetFinder.IsExcluded(entrance, em.GetBuffer<InfectedTargetExclusion>(nearest, true)))
             {
                 Debug.LogWarning($"Zombie {nearest} temporarily excludes {description}. Retry after the next search.");
                 return;
             }
 
-            // Let ZombieTargetSystem resolve sight, priority and memory on the next simulation tick.
-            var target = em.GetComponentData<ZombieTarget>(nearest);
+            // Let InfectedTargetSystem resolve sight, priority and memory on the next simulation tick.
+            var target = em.GetComponentData<InfectedTarget>(nearest);
             target.WitnessedEntrance = entrance;
             em.SetComponentData(nearest, target);
             Debug.Log($"Zombie {nearest} ({math.sqrt(best):F1} m) notified of {description}. " +

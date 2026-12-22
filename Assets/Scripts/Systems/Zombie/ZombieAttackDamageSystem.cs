@@ -8,7 +8,7 @@ namespace Systems.Zombie
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(ZombieAttackSystem))]
-    [UpdateAfter(typeof(ZombieMovementSystem))]
+    [UpdateAfter(typeof(InfectedMovementSystem))]
     [UpdateAfter(typeof(Systems.Navigation.CitizenNavigationSystem))]
     public partial struct ZombieAttackDamageSystem : ISystem
     {

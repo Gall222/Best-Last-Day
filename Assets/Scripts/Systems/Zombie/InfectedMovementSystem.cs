@@ -12,7 +12,7 @@ namespace Systems.Zombie
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(ZombieAttackSystem))]
-    public partial struct ZombieMovementSystem : ISystem
+    public partial struct InfectedMovementSystem : ISystem
     {
         private EntityQuery _neighbors;
         private EntityQuery _nodes;
@@ -59,7 +59,7 @@ namespace Systems.Zombie
             );
 
             var config = virusConfig.Movement.Local.TurnRate > 0f
-                ? virusConfig.Movement : ZombieMovementConfig.Create();
+                ? virusConfig.Movement : InfectedMovementConfig.Create();
             ref readonly var settings = ref config.Local;
             var planner = new ZombieWanderPlanner
             {
@@ -73,7 +73,7 @@ namespace Systems.Zombie
             };
             NativeParallelMultiHashMap<int2, NeighborGridEntry> grid = default;
             foreach (var (transform, movement, target, attack, knockdown, obstacles, progress, entity)
-                     in SystemAPI.Query<RefRW<LocalTransform>, RefRW<ZombieMovement>, RefRO<ZombieTarget>,
+                     in SystemAPI.Query<RefRW<LocalTransform>, RefRW<InfectedMovement>, RefRO<InfectedTarget>,
                              RefRO<ZombieAttack>, RefRO<KnockdownTarget>, RefRW<LocalObstacleAvoidance>,
                              RefRW<MovementProgress>>().WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
@@ -164,7 +164,7 @@ namespace Systems.Zombie
 
                 uint id = (uint)entity.Index;
                 float2 start = transform.ValueRO.Position.xz;
-                if (!ZombieMovementController.Move(ref transform.ValueRW, speed, goal,
+                if (!InfectedMovementController.Move(ref transform.ValueRW, speed, goal,
                         stopDistance, investigating ? stopDistance : attack.ValueRO.AttackRange, deltaTime, id, config, obstacleProbe, ref local,
                         sample.StationaryTime, grid, victim, out var step))
                 {

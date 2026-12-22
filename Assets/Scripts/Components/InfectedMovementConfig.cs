@@ -2,7 +2,7 @@ using Unity.Mathematics;
 
 namespace Components
 {
-    public struct ZombieMovementConfig
+    public struct InfectedMovementConfig
     {
         public const float DefaultTurnDegrees = 180f;
         public const float DefaultRadius = 0.9f;
@@ -18,11 +18,11 @@ namespace Components
         public float ExclusionDuration;
         public LocalMovementSettings Local;
 
-        public static ZombieMovementConfig Create(float degrees = DefaultTurnDegrees,
+        public static InfectedMovementConfig Create(float degrees = DefaultTurnDegrees,
             float radius = DefaultRadius, float strength = DefaultStrength,
             float distance = DefaultDistance, float lookAhead = DefaultLookAhead,
             float interval = DefaultInterval, float blocked = DefaultBlockedDuration,
-            float exclusion = DefaultExclusion) => new ZombieMovementConfig
+            float exclusion = DefaultExclusion) => new InfectedMovementConfig
         {
             AvoidanceRadius = math.max(0.01f, radius),
             AvoidanceStrength = math.saturate(strength),

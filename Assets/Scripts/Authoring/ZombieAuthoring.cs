@@ -96,7 +96,7 @@ namespace Authoring
                 Enabled = 1
             });
             
-            ZombieComponentFactory.AddComponents(
+            InfectedComponentFactory.AddComponents(
                 entityManager,
                 _entity,
                 config);

@@ -25,7 +25,7 @@ internal readonly struct SelectionInfoReader
         return true;
     }
 
-    private bool Monster(Entity e) => em.HasComponent<ZombieTag>(e) || em.HasComponent<ZombieHealth>(e);
+    private bool Monster(Entity e) => em.HasComponent<ZombieTag>(e) || em.HasComponent<InfectedHealth>(e);
     public bool Belongs(Entity e, Entity building) =>
         Read(e, out InsideBuilding inside) && inside.Building == building && Read(building, out Building _);
 
@@ -44,7 +44,7 @@ internal readonly struct SelectionInfoReader
         current = max = 0;
         if (Monster(e))
         {
-            if (!Read(e, out ZombieHealth z)) return false;
+            if (!Read(e, out InfectedHealth z)) return false;
             current = z.Current;
             max = z.Max;
         }
@@ -104,7 +104,7 @@ internal readonly struct SelectionInfoReader
         if (zombie)
         {
             data.Section = "Параметры зомби";
-            bool moving = Read(e, out ZombieMovement movement);
+            bool moving = Read(e, out InfectedMovement movement);
             bool armed = Read(e, out ZombieAttack attack);
             string speed = moving ? $"{movement.Speed:0.##} м/с" : "—";
             data.Details = $"Скорость погони   {speed}\n" + (armed
@@ -115,7 +115,7 @@ internal readonly struct SelectionInfoReader
                 action = attack.State == ZombieAttackState.Starting ? "Замах" : "Атака";
                 target = Name(attack.HitTarget);
             }
-            else if (Read(e, out ZombieTarget z))
+            else if (Read(e, out InfectedTarget z))
             {
                 if (z.PursuitSuspended != 0) action = "Погоня приостановлена";
                 else if (z.Target != Entity.Null) { action = "Преследование"; target = Name(z.Target); }

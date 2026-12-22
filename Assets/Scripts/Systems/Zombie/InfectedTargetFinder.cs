@@ -7,7 +7,7 @@ using Systems.Navigation;
 
 namespace Systems.Zombie
 {
-    public static class ZombieTargetFinder
+    public static class InfectedTargetFinder
     {
         internal static Entity FindNearest(
             float3 position,
@@ -16,7 +16,7 @@ namespace Systems.Zombie
             ref ComponentLookup<CitizenHealth> healthLookup,
             ref ComponentLookup<CitizenStateComponent> stateLookup,
             in LineOfSight sight,
-            in DynamicBuffer<ZombieTargetExclusion> exclusions)
+            in DynamicBuffer<InfectedTargetExclusion> exclusions)
         {
             if (searchRadius <= 0f)
                 return Entity.Null;
@@ -81,7 +81,7 @@ namespace Systems.Zombie
             return nearestTarget;
         }
 
-        internal static bool IsExcluded(Entity candidate, in DynamicBuffer<ZombieTargetExclusion> exclusions)
+        internal static bool IsExcluded(Entity candidate, in DynamicBuffer<InfectedTargetExclusion> exclusions)
         {
             for (int i = 0; i < exclusions.Length; i++)
                 if (exclusions[i].Victim == candidate)

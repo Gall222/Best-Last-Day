@@ -47,15 +47,15 @@ namespace Authoring
         private float zombieAttackCooldown = 0.5f;
 
         [Header("Zombie movement")]
-        [SerializeField, Min(1f)] private float maxTurnDegreesPerSecond = ZombieMovementConfig.DefaultTurnDegrees;
+        [SerializeField, Min(1f)] private float maxTurnDegreesPerSecond = InfectedMovementConfig.DefaultTurnDegrees;
         [SerializeField, Range(0.01f, Systems.Navigation.NeighborSpatialGrid.CellSize)]
-        private float avoidanceRadius = ZombieMovementConfig.DefaultRadius;
-        [SerializeField, Range(0f, 1f)] private float avoidanceStrength = ZombieMovementConfig.DefaultStrength;
-        [SerializeField, Min(0.1f)] private float minPredictionDistance = ZombieMovementConfig.DefaultDistance;
-        [SerializeField, Min(0.01f)] private float lookAheadTime = ZombieMovementConfig.DefaultLookAhead;
-        [SerializeField, Min(0.01f)] private float predictionInterval = ZombieMovementConfig.DefaultInterval;
-        [SerializeField, Min(1f)] private float blockedDuration = ZombieMovementConfig.DefaultBlockedDuration;
-        [SerializeField, Min(1f)] private float targetExclusionDuration = ZombieMovementConfig.DefaultExclusion;
+        private float avoidanceRadius = InfectedMovementConfig.DefaultRadius;
+        [SerializeField, Range(0f, 1f)] private float avoidanceStrength = InfectedMovementConfig.DefaultStrength;
+        [SerializeField, Min(0.1f)] private float minPredictionDistance = InfectedMovementConfig.DefaultDistance;
+        [SerializeField, Min(0.01f)] private float lookAheadTime = InfectedMovementConfig.DefaultLookAhead;
+        [SerializeField, Min(0.01f)] private float predictionInterval = InfectedMovementConfig.DefaultInterval;
+        [SerializeField, Min(1f)] private float blockedDuration = InfectedMovementConfig.DefaultBlockedDuration;
+        [SerializeField, Min(1f)] private float targetExclusionDuration = InfectedMovementConfig.DefaultExclusion;
 
         [Header("Perception")]
         [SerializeField, Min(0.01f), Tooltip("Радиус обнаружения жертв и наблюдения входа в здание, м.")]
@@ -104,7 +104,7 @@ namespace Authoring
                     TargetMemoryDuration = authoring.targetMemoryDuration,
                     LastKnownPositionArrivalDistance = authoring.lastKnownPositionArrivalDistance,
                     SearchDuration = authoring.searchDuration,
-                    Movement = ZombieMovementConfig.Create(authoring.maxTurnDegreesPerSecond,
+                    Movement = InfectedMovementConfig.Create(authoring.maxTurnDegreesPerSecond,
                         Mathf.Min(authoring.avoidanceRadius, Systems.Navigation.NeighborSpatialGrid.CellSize),
                         authoring.avoidanceStrength, authoring.minPredictionDistance,
                         authoring.lookAheadTime, authoring.predictionInterval, authoring.blockedDuration,

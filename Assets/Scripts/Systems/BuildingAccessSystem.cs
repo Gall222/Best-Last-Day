@@ -35,7 +35,7 @@ namespace Systems
             using var commands = new EntityCommandBuffer(Allocator.Temp);
             var population = BuildingPopulation.Collect(em, _residents);
             using var engaged = new NativeHashSet<Entity>(1, Allocator.Temp);
-            foreach (var (attack, target) in SystemAPI.Query<RefRO<ZombieAttack>, RefRO<ZombieTarget>>()
+            foreach (var (attack, target) in SystemAPI.Query<RefRO<ZombieAttack>, RefRO<InfectedTarget>>()
                          .WithAll<ZombieTag>().WithNone<InsideBuilding>())
             {
                 if (attack.ValueRO.State != ZombieAttackState.None)
@@ -159,8 +159,8 @@ namespace Systems
                 attack.HitOffset = default;
                 attack.HitOrigin = default;
                 commands.SetComponent(entity, attack);
-                commands.SetComponent(entity, default(ZombieTarget));
-                commands.SetBuffer<ZombieTargetExclusion>(entity);
+                commands.SetComponent(entity, default(InfectedTarget));
+                commands.SetBuffer<InfectedTargetExclusion>(entity);
             }
         }
 
@@ -189,8 +189,8 @@ namespace Systems
             float radius = virus.EffectiveDetectionRadius;
             float radiusSq = radius * radius;
             foreach (var (target, attack, body, transform, health, entity) in
-                     SystemAPI.Query<RefRW<ZombieTarget>, RefRO<ZombieAttack>, RefRO<KnockdownTarget>,
-                         RefRO<LocalTransform>, RefRO<ZombieHealth>>()
+                     SystemAPI.Query<RefRW<InfectedTarget>, RefRO<ZombieAttack>, RefRO<KnockdownTarget>,
+                         RefRO<LocalTransform>, RefRO<InfectedHealth>>()
                          .WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 if (health.ValueRO.Current <= 0f || body.ValueRO.State != BodyState.Standing)
@@ -244,7 +244,7 @@ namespace Systems
                     door.Building != inside.ValueRO.Building || !buildings.HasComponent(door.Building) ||
                     body.ValueRO.State != BodyState.Standing || status.ValueRO.Value == CitizenState.Dead ||
                     (em.HasComponent<CitizenHealth>(entity) && em.GetComponentData<CitizenHealth>(entity).Current <= 0f) ||
-                    (em.HasComponent<ZombieHealth>(entity) && em.GetComponentData<ZombieHealth>(entity).Current <= 0f))
+                    (em.HasComponent<InfectedHealth>(entity) && em.GetComponentData<InfectedHealth>(entity).Current <= 0f))
                     continue;
 
                 var outside = transform.ValueRO;

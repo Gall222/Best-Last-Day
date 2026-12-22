@@ -8,14 +8,14 @@ using Unity.Transforms;
 
 namespace Systems.Zombie
 {
-    public static class ZombieMovementController
+    public static class InfectedMovementController
     {
         private const float MinDirectionLength = 0.0001f;
         private const float StopTolerance = 0.00001f;
 
         // A facing-only update is intentional and must not enter progress sampling.
         internal static bool Move(ref LocalTransform transform, float speed, float3 targetPosition,
-            float stopDistance, float attackRange, float dt, uint id, in ZombieMovementConfig config,
+            float stopDistance, float attackRange, float dt, uint id, in InfectedMovementConfig config,
             in MovementObstacleProbe probe, ref LocalObstacleAvoidance local,
             float stationaryTime, in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid,
             Entity victim, out MovementStepResult step)

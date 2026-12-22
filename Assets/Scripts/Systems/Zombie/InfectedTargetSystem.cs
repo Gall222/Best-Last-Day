@@ -11,7 +11,7 @@ namespace Systems.Zombie
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(Systems.Knockdown.KnockdownStateSystem))]
-    public partial struct ZombieTargetSystem : ISystem
+    public partial struct InfectedTargetSystem : ISystem
     {
         private double _nextSearchTime;
 
@@ -28,7 +28,7 @@ namespace Systems.Zombie
                 ComponentType.Exclude<InsideBuilding>()
             );
 
-            state.RequireForUpdate<ZombieTarget>();
+            state.RequireForUpdate<InfectedTarget>();
         }
 
         [BurstCompile]
@@ -56,12 +56,12 @@ namespace Systems.Zombie
                 : default;
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
             float exclusionDuration = config.Movement.ExclusionDuration > 0f
-                ? config.Movement.ExclusionDuration : ZombieMovementConfig.DefaultExclusion;
+                ? config.Movement.ExclusionDuration : InfectedMovementConfig.DefaultExclusion;
 
             foreach (var (target, transform, attack, body, local, progress, excluded) in
-                     SystemAPI.Query<RefRW<ZombieTarget>, RefRO<LocalTransform>, RefRO<ZombieAttack>,
+                     SystemAPI.Query<RefRW<InfectedTarget>, RefRO<LocalTransform>, RefRO<ZombieAttack>,
                          RefRO<KnockdownTarget>, RefRO<LocalObstacleAvoidance>, RefRO<MovementProgress>,
-                         DynamicBuffer<ZombieTargetExclusion>>()
+                         DynamicBuffer<InfectedTargetExclusion>>()
                          .WithAll<ZombieTag>().WithNone<InsideBuilding>())
             {
                 ref var pursuit = ref target.ValueRW;
@@ -97,7 +97,7 @@ namespace Systems.Zombie
                         if (visible && scan && !locked && blocked &&
                             distanceSq > attack.ValueRO.AttackRange * attack.ValueRO.AttackRange)
                         {
-                            excluded.Add(new ZombieTargetExclusion { Victim = victim, Until = currentTime + exclusionDuration });
+                            excluded.Add(new InfectedTargetExclusion { Victim = victim, Until = currentTime + exclusionDuration });
                             pursuit = default;
                             visible = false;
                         }
@@ -112,7 +112,7 @@ namespace Systems.Zombie
 
                     if (!escaping || !visible)
                     {
-                        victim = ZombieTargetFinder.FindNearest(origin, radius,
+                        victim = InfectedTargetFinder.FindNearest(origin, radius,
                             grid, ref healthLookup, ref stateLookup, sight, excluded);
                         visible = victim != Entity.Null;
                     }
@@ -120,7 +120,7 @@ namespace Systems.Zombie
 
                 if (visible)
                 {
-                    pursuit = new ZombieTarget
+                    pursuit = new InfectedTarget
                     {
                         Target = victim,
                         LastKnownPosition = positions[victim].Position,
@@ -134,9 +134,9 @@ namespace Systems.Zombie
                     var witnessed = pursuit.WitnessedEntrance;
                     pursuit.WitnessedEntrance = Entity.Null;
                     if (witnessed != pursuit.KnownEntrance &&
-                        !ZombieTargetFinder.IsExcluded(witnessed, excluded))
+                        !InfectedTargetFinder.IsExcluded(witnessed, excluded))
                     {
-                        pursuit = new ZombieTarget { KnownEntrance = witnessed, MemoryRemaining = MemoryDuration(config) };
+                        pursuit = new InfectedTarget { KnownEntrance = witnessed, MemoryRemaining = MemoryDuration(config) };
                         blocked = false;
                     }
                 }
@@ -156,7 +156,7 @@ namespace Systems.Zombie
                         !SystemAPI.HasComponent<Building>(SystemAPI.GetComponent<BuildingEntrance>(entrance).Building)))
                     {
                         if (blocked)
-                            excluded.Add(new ZombieTargetExclusion { Victim = entrance, Until = currentTime + exclusionDuration });
+                            excluded.Add(new InfectedTargetExclusion { Victim = entrance, Until = currentTime + exclusionDuration });
                         pursuit = default;
                     }
                     continue;
@@ -171,7 +171,7 @@ namespace Systems.Zombie
 
         private const float ArrivalTolerance = 0.0001f;
 
-        private static void UpdateSearch(ref ZombieTarget pursuit, float3 origin, float dt,
+        private static void UpdateSearch(ref InfectedTarget pursuit, float3 origin, float dt,
             in ZombieVirusConfig config, bool locked, bool standing, bool blocked)
         {
             // Only the animation handshake may retain a hidden entity.
@@ -184,7 +184,7 @@ namespace Systems.Zombie
             pursuit.MemoryRemaining -= dt;
             if (!pursuit.HasMemory || (!locked && blocked))
             {
-                pursuit = new ZombieTarget { Target = lockedTarget, PursuitSuspended = pursuit.PursuitSuspended };
+                pursuit = new InfectedTarget { Target = lockedTarget, PursuitSuspended = pursuit.PursuitSuspended };
                 return;
             }
 

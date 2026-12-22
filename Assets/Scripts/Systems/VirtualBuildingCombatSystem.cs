@@ -130,7 +130,7 @@ namespace Systems
                 return false;
 
             return monster
-                ? em.HasComponent<ZombieHealth>(entity) && em.GetComponentData<ZombieHealth>(entity).Current > 0f
+                ? em.HasComponent<InfectedHealth>(entity) && em.GetComponentData<InfectedHealth>(entity).Current > 0f
                 : em.HasComponent<Citizen>(entity) && em.HasComponent<CitizenHealth>(entity) &&
                   em.GetComponentData<CitizenHealth>(entity).Current > 0f;
         }
@@ -173,7 +173,7 @@ namespace Systems
             {
                 var melee = em.GetComponentData<CitizenMelee>(actor);
                 if (melee.Cooldown > 0f) return;
-                var hp = em.GetComponentData<ZombieHealth>(victim);
+                var hp = em.GetComponentData<InfectedHealth>(victim);
                 hp.Current = math.max(0f, hp.Current - config.Damage);
                 melee.Cooldown = config.Cooldown + duration;
                 em.SetComponentData(actor, melee);

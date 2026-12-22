@@ -18,7 +18,7 @@ namespace Systems
         {
             bool configured = SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var config);
             var zombies = SystemAPI.GetComponentLookup<ZombieTag>(true);
-            var health = SystemAPI.GetComponentLookup<ZombieHealth>();
+            var health = SystemAPI.GetComponentLookup<InfectedHealth>();
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
             var probe = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics)
                 ? new MovementObstacleProbe(physics.CollisionWorld) : MovementObstacleProbe.Disabled;

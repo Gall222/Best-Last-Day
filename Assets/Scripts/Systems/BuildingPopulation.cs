@@ -16,7 +16,7 @@ namespace Systems
             var status = em.GetComponentData<CitizenStateComponent>(entity).Value;
             if (status == CitizenState.Dead ||
                 (em.HasComponent<CitizenHealth>(entity) && em.GetComponentData<CitizenHealth>(entity).Current <= 0f) ||
-                (em.HasComponent<ZombieHealth>(entity) && em.GetComponentData<ZombieHealth>(entity).Current <= 0f))
+                (em.HasComponent<InfectedHealth>(entity) && em.GetComponentData<InfectedHealth>(entity).Current <= 0f))
                 Dead++;
             else if (em.HasComponent<ZombieTag>(entity))
                 Monsters++;

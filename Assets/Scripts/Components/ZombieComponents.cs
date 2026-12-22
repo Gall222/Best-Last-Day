@@ -14,7 +14,7 @@ namespace Components
     {
     }
     
-    public struct ZombieMovement : IComponentData
+    public struct InfectedMovement : IComponentData
     {
         public float Speed;
         public Entity LastTarget;
@@ -39,7 +39,7 @@ namespace Components
         }
     }
 
-    public struct ZombieTarget : IComponentData
+    public struct InfectedTarget : IComponentData
     {
         public Entity Target;
         public byte PursuitSuspended;
@@ -53,7 +53,7 @@ namespace Components
     }
 
     [InternalBufferCapacity(1)]
-    internal struct ZombieTargetExclusion : IBufferElementData
+    internal struct InfectedTargetExclusion : IBufferElementData
     {
         public Entity Victim;
         public double Until;
@@ -79,7 +79,7 @@ namespace Components
         public float2 HitOffset;
     }
 
-    public struct ZombieHealth : IComponentData
+    public struct InfectedHealth : IComponentData
     {
         public float Current;
         public float Max;

@@ -7,7 +7,7 @@ using Unity.Transforms;
 namespace Systems.Zombie
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
-    [UpdateAfter(typeof(ZombieTargetSystem))]
+    [UpdateAfter(typeof(InfectedTargetSystem))]
     [UpdateAfter(typeof(Systems.Knockdown.KnockdownStateSystem))]
     public partial struct ZombieAttackSystem : ISystem
     {
@@ -30,7 +30,7 @@ namespace Systems.Zombie
             foreach (var (attack, target, transform, knockdown, entity)
                      in SystemAPI.Query<
                              RefRW<ZombieAttack>,
-                             RefRO<ZombieTarget>,
+                             RefRO<InfectedTarget>,
                              RefRO<LocalTransform>,
                              RefRO<KnockdownTarget>>()
                          .WithAll<ZombieTag>().WithNone<InsideBuilding>()

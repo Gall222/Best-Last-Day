@@ -21,7 +21,7 @@ namespace Components
         public float AttackStopDistanceMultiplier;
         
         public float ZombieSpeed;
-        public ZombieMovementConfig Movement;
+        public InfectedMovementConfig Movement;
         public ZombieWanderSettings Wandering;
 
         public const float DefaultDetectionRadius = 15f;

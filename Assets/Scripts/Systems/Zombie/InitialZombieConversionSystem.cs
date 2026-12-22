@@ -6,8 +6,8 @@ using Unity.Mathematics;
 namespace Systems.Zombie
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
-    [UpdateBefore(typeof(ZombieTargetSystem))]
-    [UpdateBefore(typeof(ZombieMovementSystem))]
+    [UpdateBefore(typeof(InfectedTargetSystem))]
+    [UpdateBefore(typeof(InfectedMovementSystem))]
     [UpdateBefore(typeof(ZombieAttackSystem))]
     public partial struct InitialZombieConversionSystem : ISystem
     {
@@ -40,7 +40,7 @@ namespace Systems.Zombie
                          .WithAll<InitialZombieTag, Citizen>()
                          .WithEntityAccess())
             {
-                ZombieComponentFactory.AddComponents(
+                InfectedComponentFactory.AddComponents(
                     ecb,
                     entity,
                     config);

@@ -30,7 +30,7 @@ namespace Systems
                 : default;
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
             var attacks = SystemAPI.GetComponentLookup<ZombieAttack>(true);
-            var targets = SystemAPI.GetComponentLookup<ZombieTarget>(true);
+            var targets = SystemAPI.GetComponentLookup<InfectedTarget>(true);
             var states = SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
             float radius = math.max(config.DetectionRadius, config.ForgetThreatRadius);
             float witnessRadius = math.max(config.WitnessAttackRadius, config.DetectionRadius);

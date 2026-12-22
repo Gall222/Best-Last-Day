@@ -66,7 +66,7 @@ namespace Systems
                     ecb.SetComponent(entity, inside);
                 }
 
-                ZombieComponentFactory.AddComponents(
+                InfectedComponentFactory.AddComponents(
                     ecb,
                     entity,
                     config);

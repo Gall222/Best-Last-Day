@@ -5,7 +5,7 @@ using Unity.Mathematics;
 
 namespace Systems.Zombie
 {
-    public static class ZombieComponentFactory
+    public static class InfectedComponentFactory
     {
         public static void AddComponents(
             EntityManager entityManager,
@@ -18,13 +18,13 @@ namespace Systems.Zombie
             entityManager.AddComponentData(entity, default(LocalObstacleAvoidance));
             entityManager.AddComponentData(entity, default(MovementProgress));
 
-            entityManager.AddComponentData(entity, new ZombieMovement
+            entityManager.AddComponentData(entity, new InfectedMovement
             {
                 Speed = config.ZombieSpeed
             });
 
-            entityManager.AddBuffer<ZombieTargetExclusion>(entity);
-            entityManager.AddComponentData(entity, new ZombieTarget
+            entityManager.AddBuffer<InfectedTargetExclusion>(entity);
+            entityManager.AddComponentData(entity, new InfectedTarget
             {
                 Target = Entity.Null
             });
@@ -38,7 +38,7 @@ namespace Systems.Zombie
                 HitTarget = Entity.Null
             });
 
-            entityManager.AddComponentData(entity, new ZombieHealth
+            entityManager.AddComponentData(entity, new InfectedHealth
             {
                 Current = math.max(1f, config.ZombieMaxHealth),
                 Max = math.max(1f, config.ZombieMaxHealth)
@@ -57,13 +57,13 @@ namespace Systems.Zombie
             ecb.AddComponent(entity, default(LocalObstacleAvoidance));
             ecb.AddComponent(entity, default(MovementProgress));
 
-            ecb.AddComponent(entity, new ZombieMovement
+            ecb.AddComponent(entity, new InfectedMovement
             {
                 Speed = config.ZombieSpeed
             });
 
-            ecb.AddBuffer<ZombieTargetExclusion>(entity);
-            ecb.AddComponent(entity, new ZombieTarget
+            ecb.AddBuffer<InfectedTargetExclusion>(entity);
+            ecb.AddComponent(entity, new InfectedTarget
             {
                 Target = Entity.Null
             });
@@ -77,7 +77,7 @@ namespace Systems.Zombie
                 HitTarget = Entity.Null
             });
 
-            ecb.AddComponent(entity, new ZombieHealth
+            ecb.AddComponent(entity, new InfectedHealth
             {
                 Current = config.ZombieMaxHealth,
                 Max = config.ZombieMaxHealth
