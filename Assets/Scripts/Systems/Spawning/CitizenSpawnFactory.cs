@@ -19,6 +19,8 @@ namespace Systems.Spawning
             ref Random random)
         {
             Entity citizen = entityManager.CreateEntity(archetype);
+            entityManager.SetComponentData(citizen, new CharacterTeam { Value = Team.Survivors });
+            // The archetype initializes CharacterControl.PlayerId to zero (AI).
 
             entityManager.SetComponentData(
                 citizen,

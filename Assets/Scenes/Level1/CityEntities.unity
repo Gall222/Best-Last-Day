@@ -618,6 +618,10 @@ MonoBehaviour:
   handRange: 1
   handCooldown: 0.5
   handKnockdownChance: 0.15
+  simulationInterval: 0.25
+  virtualAttackDuration: 1
+  resistanceThreshold: 0.6
+  hiddenTargetSearchDelay: 2
 --- !u!4 &445376186
 Transform:
   m_ObjectHideFlags: 0
@@ -1232,6 +1236,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 473444f5eeb34973b3ac9e77403efda7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Authoring.ZombieVirusAuthoring
+  infectionFaction: 0
+  localPlayerId: 1
+  localPlayerTeam: 1
   skinChangeDuration: 3
   reviveDelay: 5
   zombieMaxHealth: 150
@@ -1249,6 +1256,16 @@ MonoBehaviour:
   predictionInterval: 0.25
   blockedDuration: 2
   targetExclusionDuration: 5
+  detectionRadius: 15
+  targetSearchInterval: 0.5
+  targetMemoryDuration: 15
+  lastKnownPositionArrivalDistance: 0.5
+  searchDuration: 3
+  wanderSpeed: 0.9
+  wanderDurationMin: 10
+  wanderDurationMax: 30
+  wanderPauseMin: 2
+  wanderPauseMax: 5
 --- !u!4 &1177200425
 Transform:
   m_ObjectHideFlags: 0
@@ -1607,7 +1624,7 @@ MonoBehaviour:
   citizenCollisionChance: 0.05
   panicCollisionChance: 0.2
   zombieCollisionChance: 0.3
-  zombieAttackChance: 0.201
+  zombieAttackKnockdownChance: 0.201
   citizenSusceptibility: 1
   zombieSusceptibility: 1
   citizenRadius: 0.45

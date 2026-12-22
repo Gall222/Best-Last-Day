@@ -43,6 +43,8 @@ namespace Systems
             // Описание структуры новой ECS-сущности.
             _citizenArchetype = state.EntityManager.CreateArchetype(
                 ComponentType.ReadWrite<Citizen>(),
+                ComponentType.ReadWrite<CharacterTeam>(),
+                ComponentType.ReadWrite<CharacterControl>(),
                 ComponentType.ReadWrite<CitizenLifeMode>(),
                 ComponentType.ReadWrite<CitizenIntent>(),
                 ComponentType.ReadWrite<CitizenStateComponent>(),

@@ -24,6 +24,17 @@ namespace Components
         public ZombieMovementConfig Movement;
         public ZombieWanderSettings Wandering;
 
+        public const float DefaultDetectionRadius = 15f;
+        public const float DefaultTargetSearchInterval = 0.5f;
+        public float DetectionRadius;
+        public float TargetSearchInterval;
+
+        // Shared by target acquisition, tracking and witnessing an entrance.
+        public readonly float EffectiveDetectionRadius =>
+            DetectionRadius > 0f && math.isfinite(DetectionRadius) ? DetectionRadius : DefaultDetectionRadius;
+        public readonly float EffectiveTargetSearchInterval =>
+            TargetSearchInterval > 0f && math.isfinite(TargetSearchInterval) ? TargetSearchInterval : DefaultTargetSearchInterval;
+
         public const float DefaultMemory = 15f;
         public const float DefaultArrival = 0.5f;
         public const float DefaultSearch = 3f;

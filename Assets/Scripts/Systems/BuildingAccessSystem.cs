@@ -185,6 +185,9 @@ namespace Systems
         {
             var em = state.EntityManager;
             var sight = new LineOfSight(world, SystemAPI.GetComponentLookup<SightTransparent>(true));
+            SystemAPI.TryGetSingleton<ZombieVirusConfig>(out var virus);
+            float radius = virus.EffectiveDetectionRadius;
+            float radiusSq = radius * radius;
             foreach (var (target, attack, body, transform, health, entity) in
                      SystemAPI.Query<RefRW<ZombieTarget>, RefRO<ZombieAttack>, RefRO<KnockdownTarget>,
                          RefRO<LocalTransform>, RefRO<ZombieHealth>>()
@@ -194,12 +197,12 @@ namespace Systems
                     continue;
 
                 var position = transform.ValueRO.Position;
-                float nearest = ZombieTargetSystem.SearchRadius * ZombieTargetSystem.SearchRadius;
+                float nearest = radiusSq;
                 foreach (var arrival in arrivals)
                 {
                     float distance = math.distancesq(position.xz, arrival.Position.xz);
                     if (distance >= nearest ||
-                        math.distancesq(position.xz, arrival.Approach.xz) >= ZombieTargetSystem.SearchRadius * ZombieTargetSystem.SearchRadius ||
+                        math.distancesq(position.xz, arrival.Approach.xz) >= radiusSq ||
                         !sight.Visible(position, arrival.Position) ||
                         !sight.Visible(position, arrival.Approach))
                         continue;

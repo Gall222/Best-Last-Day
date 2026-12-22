@@ -45,6 +45,8 @@ namespace Authoring
                     AddComponent<InitialZombieTag>(entity);
                 
                 AddComponent<Citizen>(entity);
+                AddComponent(entity, new CharacterTeam { Value = Team.Survivors });
+                AddComponent<CharacterControl>(entity);
                 AddComponent<CitizenLifeMode>(entity);
                 AddComponent<CitizenIntent>(entity);
                 AddComponent<CitizenMelee>(entity);

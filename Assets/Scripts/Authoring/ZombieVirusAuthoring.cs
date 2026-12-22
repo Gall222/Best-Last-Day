@@ -6,6 +6,17 @@ namespace Authoring
 {
     public class ZombieVirusAuthoring : MonoBehaviour
     {
+        [Header("Match")]
+        [SerializeField] private InfectionFaction infectionFaction = InfectionFaction.Zombies;
+        [SerializeField, Min(1)] private int localPlayerId = 1;
+        [SerializeField, Tooltip("Сторона локального игрока. None не является игровой стороной.")]
+        private Team localPlayerTeam = Team.Survivors;
+
+        private void OnValidate()
+        {
+            if (localPlayerTeam == Team.None) localPlayerTeam = Team.Survivors;
+        }
+
         [Header("Death")]
         [SerializeField, Min(0.1f)]
         private float skinChangeDuration = 3f;
@@ -46,6 +57,12 @@ namespace Authoring
         [SerializeField, Min(1f)] private float blockedDuration = ZombieMovementConfig.DefaultBlockedDuration;
         [SerializeField, Min(1f)] private float targetExclusionDuration = ZombieMovementConfig.DefaultExclusion;
 
+        [Header("Perception")]
+        [SerializeField, Min(0.01f), Tooltip("Радиус обнаружения жертв и наблюдения входа в здание, м.")]
+        private float detectionRadius = ZombieVirusConfig.DefaultDetectionRadius;
+        [SerializeField, Min(0.01f), Tooltip("Интервал поиска новых целей, с.")]
+        private float targetSearchInterval = ZombieVirusConfig.DefaultTargetSearchInterval;
+
         [Header("Target memory and search")]
         [SerializeField, Min(0.01f)] private float targetMemoryDuration = ZombieVirusConfig.DefaultMemory;
         [SerializeField, Min(0.01f)] private float lastKnownPositionArrivalDistance = ZombieVirusConfig.DefaultArrival;
@@ -64,8 +81,17 @@ namespace Authoring
             {
                 Entity entity = GetEntity(TransformUsageFlags.None);
 
+                AddComponent(entity, new MatchConfig { Faction = authoring.infectionFaction });
+                AddComponent(entity, new LocalPlayer
+                {
+                    PlayerId = Mathf.Max(1, authoring.localPlayerId),
+                    Team = authoring.localPlayerTeam == Team.Infection ? Team.Infection : Team.Survivors
+                });
+
                 AddComponent(entity, new ZombieVirusConfig
                 {
+                    DetectionRadius = authoring.detectionRadius,
+                    TargetSearchInterval = authoring.targetSearchInterval,
                     SkinChangeDuration = authoring.skinChangeDuration,
                     ReviveDelay = authoring.reviveDelay,
                     ZombieMaxHealth = authoring.zombieMaxHealth,

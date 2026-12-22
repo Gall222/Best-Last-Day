@@ -13,6 +13,8 @@ namespace Systems.Zombie
             ZombieVirusConfig config)
         {
             entityManager.AddComponent<ZombieTag>(entity);
+            entityManager.AddComponentData(entity, new CharacterTeam { Value = Team.Infection });
+            entityManager.AddComponentData(entity, default(CharacterControl));
             entityManager.AddComponentData(entity, default(LocalObstacleAvoidance));
             entityManager.AddComponentData(entity, default(MovementProgress));
 
@@ -49,6 +51,8 @@ namespace Systems.Zombie
             ZombieVirusConfig config)
         {
             ecb.AddComponent<ZombieTag>(entity);
+            ecb.AddComponent(entity, new CharacterTeam { Value = Team.Infection });
+            ecb.AddComponent(entity, default(CharacterControl));
             // Add with a value also overwrites a former citizen's state at playback.
             ecb.AddComponent(entity, default(LocalObstacleAvoidance));
             ecb.AddComponent(entity, default(MovementProgress));

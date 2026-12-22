@@ -13,9 +13,6 @@ namespace Systems.Zombie
     [UpdateAfter(typeof(Systems.Knockdown.KnockdownStateSystem))]
     public partial struct ZombieTargetSystem : ISystem
     {
-        internal const float SearchRadius = 15f;
-        private const double SearchInterval = 0.5;
-
         private double _nextSearchTime;
 
         private EntityQuery _citizenQuery;
@@ -38,13 +35,15 @@ namespace Systems.Zombie
         public void OnUpdate(ref SystemState state)
         {
             double currentTime = SystemAPI.Time.ElapsedTime;
+            SystemAPI.TryGetSingleton<ZombieVirusConfig>(out var config);
+            float radius = config.EffectiveDetectionRadius;
 
             bool scan = currentTime >= _nextSearchTime;
             var stateLookup = SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
             NativeParallelMultiHashMap<int2, NeighborGridEntry> grid = default;
             if (scan)
             {
-                _nextSearchTime = currentTime + SearchInterval;
+                _nextSearchTime = currentTime + config.EffectiveTargetSearchInterval;
                 grid = BuildGrid(ref state, stateLookup);
             }
 
@@ -56,8 +55,7 @@ namespace Systems.Zombie
                 ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true))
                 : default;
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
-            float exclusionDuration = SystemAPI.TryGetSingleton<ZombieVirusConfig>(out var config) &&
-                config.Movement.ExclusionDuration > 0f
+            float exclusionDuration = config.Movement.ExclusionDuration > 0f
                 ? config.Movement.ExclusionDuration : ZombieMovementConfig.DefaultExclusion;
 
             foreach (var (target, transform, attack, body, local, progress, excluded) in
@@ -95,7 +93,7 @@ namespace Systems.Zombie
                     else if (!scan || locked || escaping || blocked)
                     {
                         float distanceSq = math.distancesq(origin.xz, destination.Position.xz);
-                        visible = distanceSq < SearchRadius * SearchRadius && sight.Visible(origin, destination.Position);
+                        visible = distanceSq < radius * radius && sight.Visible(origin, destination.Position);
                         if (visible && scan && !locked && blocked &&
                             distanceSq > attack.ValueRO.AttackRange * attack.ValueRO.AttackRange)
                         {
@@ -114,7 +112,7 @@ namespace Systems.Zombie
 
                     if (!escaping || !visible)
                     {
-                        victim = ZombieTargetFinder.FindNearest(origin, SearchRadius,
+                        victim = ZombieTargetFinder.FindNearest(origin, radius,
                             grid, ref healthLookup, ref stateLookup, sight, excluded);
                         visible = victim != Entity.Null;
                     }
