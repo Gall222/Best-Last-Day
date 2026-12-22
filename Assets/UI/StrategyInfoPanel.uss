@@ -1,0 +1,56 @@
+#sidebar {
+    position: absolute;
+    right: 14px;
+    top: 14px;
+    bottom: 14px;
+    width: 340px;
+    max-width: 95%;
+    padding: 14px;
+    background-color: rgba(15, 24, 34, 0.94);
+    border-radius: 10px;
+    border-top-width: 3px;
+    border-top-color: rgb(82, 213, 231);
+    color: rgb(233, 241, 249);
+    font-size: 15px;
+}
+.header {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 12px;
+}
+#title {
+    flex-grow: 1;
+    flex-shrink: 1;
+    white-space: normal;
+    font-size: 21px;
+    -unity-font-style: bold;
+}
+#sidebar Label { color: rgb(233, 241, 249); }
+#sidebar Button {
+    background-image: none;
+    background-color: rgb(37, 58, 75);
+    border-width: 0;
+    border-radius: 5px;
+    color: rgb(235, 247, 252);
+    min-height: 29px;
+}
+#sidebar Button:hover { background-color: rgb(44, 94, 113); }
+#sidebar Button:active { background-color: rgb(29, 117, 130); }
+#close { width: 32px; font-size: 20px; }
+#content { flex-grow: 1; }
+#sidebar .heading {
+    color: rgb(107, 222, 235);
+    -unity-font-style: bold;
+    margin-top: 15px;
+    margin-bottom: 6px;
+}
+.data, .place {
+    white-space: normal;
+    -unity-paragraph-spacing: 5px;
+}
+#sidebar .place { margin-top: 16px; margin-bottom: 8px; color: rgb(164, 197, 215); }
+#health .unity-progress-bar__progress { background-color: rgb(29, 126, 102); }
+#health .unity-progress-bar__background { background-color: rgb(53, 65, 78); height: 24px; }
+#occupants { margin-top: 12px; }
+#people { height: 204px; }
+#people Button { -unity-text-align: middle-left; padding-left: 10px; }

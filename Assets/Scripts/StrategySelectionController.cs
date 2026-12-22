@@ -138,6 +138,7 @@ public sealed class StrategySelectionController : MonoBehaviour
         if (world != null && world.IsCreated && _strategy.isActiveAndEnabled && _camera.isActiveAndEnabled &&
             _point != null && _point.enabled && _click != null && _click.WasPressedThisFrame() &&
             Mouse.current is { } mouse && mouse.leftButton.wasPressedThisFrame &&
+            !StrategyInfoPanel.BlocksPointer() &&
             (!EventSystem.current || !EventSystem.current.IsPointerOverGameObject(mouse.deviceId)))
         {
             var pixel = _point.ReadValue<Vector2>();

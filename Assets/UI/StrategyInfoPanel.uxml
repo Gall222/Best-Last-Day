@@ -1,0 +1,21 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="StrategyInfoPanel.uss" />
+    <ui:VisualElement name="sidebar">
+        <ui:VisualElement class="header">
+            <ui:Label name="title" />
+            <ui:Button name="close" text="×" tooltip="Снять выбор" />
+        </ui:VisualElement>
+        <ui:ScrollView name="content" horizontal-scroller-visibility="Hidden">
+            <ui:ProgressBar name="health" low-value="0" high-value="1" />
+            <ui:Label text="Сводка" class="heading" />
+            <ui:Label name="summary" class="data" />
+            <ui:Label name="section" class="heading" />
+            <ui:Label name="details" class="data" />
+            <ui:Label name="location" class="place" />
+            <ui:Button name="back" text="Вернуться к зданию" />
+            <ui:Foldout name="occupants" text="Обитатели" value="false">
+                <ui:ListView name="people" fixed-item-height="34" selection-type="None" />
+            </ui:Foldout>
+        </ui:ScrollView>
+    </ui:VisualElement>
+</ui:UXML>

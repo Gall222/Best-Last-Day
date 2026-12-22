@@ -88,6 +88,7 @@ public sealed class StrategyCameraController : MonoBehaviour
 
         // Scroll is the accumulated delta for this input update, not a rate.
         float ticks = _zoom.ReadValue<float>();
+        if (ticks != 0f && StrategyInfoPanel.BlocksPointer()) return;
 #if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
         const float WindowsWheelDelta = 120f;
         if (InputSystem.settings.scrollDeltaBehavior == InputSettings.ScrollDeltaBehavior.KeepPlatformSpecificInputRange)
