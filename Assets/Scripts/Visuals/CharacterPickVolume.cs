@@ -24,12 +24,18 @@ namespace Visuals
             return (ray.GetPoint(t) - feet).sqrMagnitude <= reach * reach;
         }
 
-        public float Distance(Ray ray, Vector3 feet, UnityEngine.Transform root, in KnockdownTarget body)
+        internal void Segment(Vector3 feet, UnityEngine.Transform root, in KnockdownTarget body,
+            out Vector3 start, out Vector3 axis, out float length)
         {
             bool prone = body.State == BodyState.Lying;
-            Vector3 axis = prone ? root.forward * (body.LyingPose == LyingPose.Front ? 1f : -1f) : Vector3.up;
-            Vector3 start = feet + Vector3.up * _radius;
-            float length = Mathf.Max(0f, (prone ? _length : _height) - 2f * _radius);
+            axis = prone ? root.forward * (body.LyingPose == LyingPose.Front ? 1f : -1f) : Vector3.up;
+            start = feet + Vector3.up * _radius;
+            length = Mathf.Max(0f, (prone ? _length : _height) - 2f * _radius);
+        }
+
+        public float Distance(Ray ray, Vector3 feet, UnityEngine.Transform root, in KnockdownTarget body)
+        {
+            Segment(feet, root, body, out var start, out var axis, out float length);
             Vector3 offset = ray.origin - start;
             float along = Vector3.Dot(offset, axis);
             float slope = Vector3.Dot(ray.direction, axis);

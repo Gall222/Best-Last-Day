@@ -209,6 +209,12 @@ internal readonly struct SelectionInfoReader
         return $"{Name(person)}   ·   {status}";
     }
 
+    public string GroupLabel(Entity person)
+    {
+        if (!Read(person, out InfectedHealth hp)) return "—";
+        return $"{Name(person)}   ·   {hp.Current:0.#} / {hp.Max:0.#} HP";
+    }
+
     public Info House(Entity e, Building building, BuildingPopulationSnapshot.Entry entry)
     {
         var count = entry.Count;

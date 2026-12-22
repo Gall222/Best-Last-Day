@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using Components;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -11,7 +13,6 @@ using Visuals;
 using Visuals.Managers;
 using Ray = UnityEngine.Ray;
 using Material = UnityEngine.Material;
-using Hit = Unity.Physics.RaycastHit;
 
 [DefaultExecutionOrder(100)]
 [DisallowMultipleComponent]
@@ -35,7 +36,17 @@ public sealed class StrategySelectionController : MonoBehaviour
     [SerializeField, Min(0f)] private float buildingPadding = 0.15f;
     [SerializeField, ColorUsage(false)] private Color selectionColor = Color.cyan;
 
-    public Entity SelectedEntity { get; private set; }
+    private const float DragThreshold = 6f;
+    private readonly List<Entity> _selected = new();
+    private readonly List<LineRenderer> _rings = new();
+    private Vector3[] _circle;
+    private ReadOnlyCollection<Entity> _view;
+    private World _gestureWorld;
+    private Vector2 _start;
+    private bool _dragging, _group;
+
+    public ReadOnlyCollection<Entity> SelectedEntities => _view ??= _selected.AsReadOnly();
+    public Entity SelectedEntity => _selected.Count == 0 ? Entity.Null : _selected[0];
     public World SelectedWorld { get; private set; }
     public event Action<Entity> SelectionChanged;
 
@@ -63,13 +74,19 @@ public sealed class StrategySelectionController : MonoBehaviour
         }
 
         _material = new Material(shader);
-        _line = new GameObject("Selection marker").AddComponent<LineRenderer>();
-        _line.sharedMaterial = _material;
-        _line.useWorldSpace = false;
-        _line.loop = true;
-        _line.shadowCastingMode = ShadowCastingMode.Off;
-        _line.receiveShadows = false;
-        _line.enabled = false;
+        _line = CreateLine();
+    }
+
+    private LineRenderer CreateLine()
+    {
+        var line = new GameObject("Selection marker").AddComponent<LineRenderer>();
+        line.sharedMaterial = _material;
+        line.useWorldSpace = false;
+        line.loop = true;
+        line.shadowCastingMode = ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        line.enabled = false;
+        return line;
     }
 
     private void OnEnable()
@@ -84,13 +101,16 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     private void OnDisable()
     {
-        if (_line) _line.enabled = false;
+        CancelGesture();
+        HideMarkers();
     }
 
     private void OnDestroy()
     {
         if (_queryWorld is { IsCreated: true }) _physicsQuery.Dispose();
         if (_line) Destroy(_line.gameObject);
+        foreach (var ring in _rings)
+            if (ring) Destroy(ring.gameObject);
         if (_material) Destroy(_material);
     }
 
@@ -98,6 +118,7 @@ public sealed class StrategySelectionController : MonoBehaviour
     {
         standingHeight = Mathf.Max(standingHeight, 2f * pickRadius);
         lyingLength = Mathf.Max(lyingLength, 2f * pickRadius);
+        _circle = null;
         _geometryDirty = true;
     }
 
@@ -110,47 +131,127 @@ public sealed class StrategySelectionController : MonoBehaviour
         if (!em.Exists(entity) || (!em.HasComponent<Building>(entity) &&
             !(em.HasComponent<CitizenAppearance>(entity) && em.HasComponent<CitizenStateComponent>(entity))))
             return false;
-        if (SelectedWorld == world && SelectedEntity == entity) return true;
-        SelectedWorld = world;
-        SelectedEntity = entity;
-        _geometryDirty = true;
-        SelectionChanged?.Invoke(entity);
+        if (SelectedWorld == world && SelectedEntity == entity && !_group) return true;
+        _selected.Clear();
+        _selected.Add(entity);
+        Publish(world, false);
         return true;
     }
 
     public void ClearSelection()
     {
-        if (SelectedEntity == Entity.Null) return;
-        SelectedEntity = Entity.Null;
-        SelectedWorld = null;
-        if (_line) _line.enabled = false;
-        SelectionChanged?.Invoke(Entity.Null);
+        if (_selected.Count == 0) return;
+        _selected.Clear();
+        Publish(null, false);
+    }
+
+    private void Publish(World world, bool group)
+    {
+        SelectedWorld = _selected.Count > 0 ? world : null;
+        _group = group && _selected.Count > 0;
+        HideMarkers();
+        _geometryDirty = true;
+        SelectionChanged?.Invoke(SelectedEntity);
+    }
+
+    private void ValidateSelection(World world)
+    {
+        if (_selected.Count == 0) return;
+        if (world == null || !world.IsCreated || world != SelectedWorld) { ClearSelection(); return; }
+        var em = world.EntityManager;
+        if (!_group)
+        {
+            if (!em.Exists(SelectedEntity)) ClearSelection();
+            return;
+        }
+
+        int kept = 0;
+        for (int i = 0; i < _selected.Count; i++)
+        {
+            var e = _selected[i];
+            if (em.Exists(e) && StrategyBoxPicker.LiveAlly(em, e)) _selected[kept++] = e;
+        }
+        if (kept == _selected.Count) return;
+        _selected.RemoveRange(kept, _selected.Count - kept);
+        Publish(world, true);
     }
 
     private void LateUpdate()
     {
         var world = World.DefaultGameObjectInjectionWorld;
-        if (SelectedEntity != Entity.Null && (SelectedWorld != world || !SelectedWorld.IsCreated ||
-            !SelectedWorld.EntityManager.Exists(SelectedEntity)))
-            ClearSelection();
-
-        // EventSystem.Update and the strategy camera's LateUpdate have already run.
+        ValidateSelection(world);
         if (world != null && world.IsCreated && _strategy.isActiveAndEnabled && _camera.isActiveAndEnabled &&
-            _point != null && _point.enabled && _click != null && _click.WasPressedThisFrame() &&
-            Mouse.current is { } mouse && mouse.leftButton.wasPressedThisFrame &&
-            !StrategyInfoPanel.BlocksSelection() &&
-            (!EventSystem.current || !EventSystem.current.IsPointerOverGameObject(mouse.deviceId)))
-        {
-            var pixel = _point.ReadValue<Vector2>();
-            if (_camera.pixelRect.Contains(pixel))
-            {
-                var ray = _camera.ScreenPointToRay(pixel);
-                float range = (_camera.farClipPlane - _camera.nearClipPlane) / Vector3.Dot(transform.forward, ray.direction);
-                Pick(world, ray, range);
-            }
-        }
+            _point != null && _point.enabled && _click != null && _click.enabled && Mouse.current is { } mouse)
+            HandlePointer(world, mouse);
+        else CancelGesture();
 
         if (_line && SelectedEntity != Entity.Null) UpdateMarker();
+    }
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) CancelGesture();
+    }
+
+    private void CancelGesture()
+    {
+        if (_dragging) StrategyInfoPanel.ShowBox(null);
+        _gestureWorld = null;
+        _dragging = false;
+    }
+
+    private static bool OverUI(Mouse mouse) => StrategyInfoPanel.BlocksSelection() ||
+        (EventSystem.current && EventSystem.current.IsPointerOverGameObject(mouse.deviceId));
+
+    private void HandlePointer(World world, Mouse mouse)
+    {
+        var button = mouse.leftButton;
+        bool pressed = button.wasPressedThisFrame && _click.WasPressedThisFrame();
+        bool released = button.wasReleasedThisFrame;
+        if (!pressed && _gestureWorld == null) return;
+        ProcessPointer(world, _point.ReadValue<Vector2>(), pressed, button.isPressed, released,
+            (pressed || released) && OverUI(mouse));
+    }
+
+    private void ProcessPointer(World world, Vector2 pixel, bool pressed, bool held, bool released, bool overUI)
+    {
+        if (pressed)
+        {
+            CancelGesture();
+            if (overUI) return;
+            _start = pixel;
+            if (_camera.pixelRect.Contains(_start)) _gestureWorld = world;
+        }
+        if (_gestureWorld == null) return;
+        if (_gestureWorld != world || (!held && !released))
+        {
+            CancelGesture();
+            return;
+        }
+
+        _dragging |= (pixel - _start).sqrMagnitude > DragThreshold * DragThreshold;
+        if (!released)
+        {
+            if (_dragging) StrategyInfoPanel.ShowBox(StrategyBoxPicker.Bounds(_start, pixel));
+            return;
+        }
+
+        bool box = _dragging;
+        CancelGesture();
+        if (overUI || !_camera.pixelRect.Contains(pixel)) return;
+        if (box)
+        {
+            if (!TryPhysics(world, out var physics)) return;
+            var volume = new CharacterPickVolume(pickRadius, standingHeight, lyingLength);
+            if (StrategyBoxPicker.Collect(world, _camera, visuals, physics, volume, _start, pixel, _selected))
+                Publish(world, _selected.Count > 1);
+        }
+        else
+        {
+            var ray = _camera.ScreenPointToRay(_start);
+            float range = (_camera.farClipPlane - _camera.nearClipPlane) / Vector3.Dot(transform.forward, ray.direction);
+            Pick(world, ray, range);
+        }
     }
 
     internal bool TryPhysics(World world, out PhysicsWorldSingleton physics)
@@ -171,15 +272,8 @@ public sealed class StrategySelectionController : MonoBehaviour
     {
         var em = world.EntityManager;
         if (!TryPhysics(world, out var physics)) return;
-        var input = new RaycastInput { Start = ray.origin, End = ray.GetPoint(range), Filter = CollisionFilter.Default };
-        var collector = new SolidHit { Closest = new ClosestHitCollector<Hit>(1f) };
-        Entity result = Entity.Null;
-        if (physics.CollisionWorld.CastRay(input, ref collector))
-        {
-            var hit = collector.Closest.ClosestHit;
-            range *= hit.Fraction;
-            if (em.HasComponent<Building>(hit.Entity)) result = hit.Entity;
-        }
+        var hit = StrategyBoxPicker.FirstSolid(physics.CollisionWorld, ray, ref range);
+        Entity result = hit != Entity.Null && em.HasComponent<Building>(hit) ? hit : Entity.Null;
 
         if (visuals)
         {
@@ -191,15 +285,10 @@ public sealed class StrategySelectionController : MonoBehaviour
         else TrySelect(world, result);
     }
 
-    private struct SolidHit : ICollector<Hit>
+    private void HideMarkers()
     {
-        public ClosestHitCollector<Hit> Closest;
-        public bool EarlyOutOnFirstHit => false;
-        public float MaxFraction => Closest.MaxFraction;
-        public int NumHits => Closest.NumHits;
-        public bool AddHit(Hit hit) =>
-            hit.Material.CollisionResponse != CollisionResponsePolicy.RaiseTriggerEvents &&
-            hit.Fraction <= MaxFraction && Closest.AddHit(hit);
+        if (_line) _line.enabled = false;
+        foreach (var ring in _rings) ring.enabled = false;
     }
 
     private Vector3 MarkerPosition(Vector3 position)
@@ -210,38 +299,58 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     private void UpdateMarker()
     {
-        var em = SelectedWorld.EntityManager;
+        bool building = SelectedWorld.EntityManager.HasComponent<Building>(SelectedEntity);
         if (_geometryDirty)
         {
             _line.enabled = false;
             _line.startColor = _line.endColor = selectionColor;
             _line.widthMultiplier = lineWidth;
-            if (em.HasComponent<Building>(SelectedEntity))
+            if (building)
             {
                 if (!DrawBuilding()) return;
             }
             else
             {
-                _line.positionCount = ringSegments;
-                for (int i = 0; i < ringSegments; i++)
+                if (_circle == null)
                 {
-                    float angle = i * 2f * Mathf.PI / ringSegments;
-                    _line.SetPosition(i, new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * characterRingRadius);
+                    _circle = new Vector3[ringSegments];
+                    for (int j = 0; j < ringSegments; j++)
+                    {
+                        float angle = j * 2f * Mathf.PI / ringSegments;
+                        _circle[j] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * characterRingRadius;
+                    }
+                    foreach (var ring in _rings) ConfigureRing(ring);
+                }
+                ConfigureRing(_line);
+                while (_rings.Count < _selected.Count - 1)
+                {
+                    var ring = CreateLine();
+                    ConfigureRing(ring);
+                    _rings.Add(ring);
                 }
             }
             _geometryDirty = false;
         }
-
-        if (!em.HasComponent<Building>(SelectedEntity))
+        if (building) { _line.enabled = true; return; }
+        for (int i = 0; i < _selected.Count; i++)
         {
-            if (!visuals || !visuals.TryGetVisibleTransform(SelectedWorld, SelectedEntity, out var root))
+            var line = i == 0 ? _line : _rings[i - 1];
+            if (!visuals || !visuals.TryGetVisibleTransform(SelectedWorld, _selected[i], out var root))
             {
-                _line.enabled = false;
-                return;
+                line.enabled = false;
+                continue;
             }
-            _line.transform.SetPositionAndRotation(MarkerPosition(root.position), Quaternion.identity);
+            line.transform.SetPositionAndRotation(MarkerPosition(root.position), Quaternion.identity);
+            line.enabled = true;
         }
-        _line.enabled = true;
+    }
+
+    private void ConfigureRing(LineRenderer line)
+    {
+        line.startColor = line.endColor = selectionColor;
+        line.widthMultiplier = lineWidth;
+        line.positionCount = _circle.Length;
+        line.SetPositions(_circle);
     }
 
     private bool DrawBuilding()

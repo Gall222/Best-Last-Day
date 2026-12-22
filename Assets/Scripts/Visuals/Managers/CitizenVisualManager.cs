@@ -193,6 +193,13 @@ namespace Visuals.Managers
             return true;
         }
 
+        internal IEnumerable<(Entity entity, UnityEngine.Transform root)> VisibleCharacters(World world)
+        {
+            foreach (var entity in _visuals.Keys)
+                if (TryGetVisibleTransform(world, entity, out var root))
+                    yield return (entity, root);
+        }
+
         internal Entity PickCharacter(World world, Ray ray, float limit, in CharacterPickVolume volume)
         {
             if (!_initialized || world != _visualWorld || !world.IsCreated) return Entity.Null;

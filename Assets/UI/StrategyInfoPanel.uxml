@@ -1,11 +1,14 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="StrategyInfoPanel.uss" />
     <ui:VisualElement name="building-counters" picking-mode="Ignore" />
+    <ui:VisualElement name="selection-box" picking-mode="Ignore" />
     <ui:VisualElement name="sidebar">
         <ui:VisualElement class="header">
             <ui:Label name="title" />
             <ui:Button name="close" text="×" tooltip="Снять выбор" />
         </ui:VisualElement>
+        <ui:ListView name="group" fixed-item-height="36" selection-type="None" />
+        <ui:Button name="group-back" text="Вернуться к группе" />
         <ui:ScrollView name="content" horizontal-scroller-visibility="Hidden">
             <ui:ProgressBar name="health" low-value="0" high-value="1" />
             <ui:Label text="Сводка" class="heading" />

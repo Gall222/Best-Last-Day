@@ -25,10 +25,31 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     private Button close, back;
     private Foldout occupants;
     private ListView people;
+    private VisualElement box;
+    private ListView group;
+    private Button groupBack;
+    private Entity inspected;
     private readonly List<(Entity entity, string label)> rows = new();
     private readonly BuildingPopulationSnapshot population = new();
     private BuildingCountersView counters;
     private bool countersDirty;
+
+    internal static void ShowBox(Rect? pixels)
+    {
+        if (!active || active.box?.panel == null) return;
+        var frame = active.box;
+        if (!pixels.HasValue) { frame.style.display = DisplayStyle.None; return; }
+        Rect r = pixels.Value;
+        Vector2 Convert(float x, float y) => frame.parent.WorldToLocal(
+            RuntimePanelUtils.ScreenToPanel(frame.panel, new Vector2(x, Screen.height - y)));
+        var top = Convert(r.xMin, r.yMax);
+        var bottom = Convert(r.xMax, r.yMin);
+        frame.style.left = top.x;
+        frame.style.top = top.y;
+        frame.style.width = bottom.x - top.x;
+        frame.style.height = bottom.y - top.y;
+        frame.style.display = DisplayStyle.Flex;
+    }
 
     internal static bool BlocksSelection() => BlocksPointer() ||
         (active && Mouse.current != null && active.counters.BlocksSelection(Mouse.current.position.ReadValue()));
@@ -61,6 +82,13 @@ public sealed class StrategyInfoPanel : MonoBehaviour
             return;
         }
         root.pickingMode = PickingMode.Ignore;
+        box = root.Q("selection-box");
+        group = sidebar.Q<ListView>("group");
+        groupBack = sidebar.Q<Button>("group-back");
+        group.makeItem = MakeMember;
+        group.bindItem = BindMember;
+        group.itemsSource = selection.SelectedEntities;
+        groupBack.clicked += ReturnToGroup;
         counters = new BuildingCountersView(layer, selection);
         content = sidebar.Q<ScrollView>("content");
         title = sidebar.Q<Label>("title");
@@ -87,7 +115,10 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     private void OnDisable()
     {
         if (active != this) return;
+        ShowBox(null);
         active = null;
+        groupBack.clicked -= ReturnToGroup;
+        group.itemsSource = null;
         counters.Dispose();
         counters = null;
         population.Refresh(null, Entity.Null, rows);
@@ -115,10 +146,12 @@ public sealed class StrategyInfoPanel : MonoBehaviour
 
     private void Changed(Entity entity)
     {
+        inspected = Entity.Null;
         current = entity;
         world = selection.SelectedWorld;
         occupants.SetValueWithoutNotify(false);
         content.scrollOffset = Vector2.zero;
+        group.Q<ScrollView>().scrollOffset = Vector2.zero;
         people.Q<ScrollView>().scrollOffset = Vector2.zero;
         Refresh();
     }
@@ -153,11 +186,23 @@ public sealed class StrategyInfoPanel : MonoBehaviour
         countersDirty = true;
         nextRefresh = Time.unscaledTimeAsDouble + refreshInterval;
         if (!valid) { Hide(); return; }
-        var reader = new SelectionInfoReader(world);
-        bool house = reader.Read(current, out Building building);
-        population.Buildings.TryGetValue(current, out var stats);
-        var data = house ? reader.House(current, building, stats) : reader.Character(current);
+        bool multiple = selection.SelectedEntities.Count > 1;
+        bool listing = multiple && inspected == Entity.Null;
         sidebar.style.display = DisplayStyle.Flex;
+        group.style.display = listing ? DisplayStyle.Flex : DisplayStyle.None;
+        groupBack.style.display = multiple && !listing ? DisplayStyle.Flex : DisplayStyle.None;
+        content.style.display = listing ? DisplayStyle.None : DisplayStyle.Flex;
+        if (listing)
+        {
+            title.text = $"Заражённые · {selection.SelectedEntities.Count}";
+            group.RefreshItems();
+            return;
+        }
+        var reader = new SelectionInfoReader(world);
+        Entity subject = multiple ? inspected : current;
+        bool house = reader.Read(subject, out Building building);
+        population.Buildings.TryGetValue(current, out var stats);
+        var data = house ? reader.House(subject, building, stats) : reader.Character(subject);
         title.text = data.Title;
         summary.text = data.Summary;
         section.text = data.Section;
@@ -174,6 +219,38 @@ public sealed class StrategyInfoPanel : MonoBehaviour
             people.RefreshItems();
         }
         else occupants.text = "Обитатели";
+    }
+
+    private VisualElement MakeMember()
+    {
+        var button = new Button();
+        button.clicked += () =>
+        {
+            if (button.userData is Entity entity) InspectMember(entity);
+        };
+        return button;
+    }
+
+    private void BindMember(VisualElement element, int index)
+    {
+        var entity = selection.SelectedEntities[index];
+        element.userData = entity;
+        ((Button)element).text = Valid() ? new SelectionInfoReader(world).GroupLabel(entity) : "—";
+    }
+
+    private void InspectMember(Entity entity)
+    {
+        if (!Valid() || !selection.SelectedEntities.Contains(entity) ||
+            !StrategyBoxPicker.LiveAlly(world.EntityManager, entity)) return;
+        inspected = entity;
+        content.scrollOffset = Vector2.zero;
+        Refresh();
+    }
+
+    private void ReturnToGroup()
+    {
+        inspected = Entity.Null;
+        Refresh();
     }
 
     private VisualElement MakeRow()

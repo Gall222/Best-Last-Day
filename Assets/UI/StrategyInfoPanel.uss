@@ -45,6 +45,16 @@
 .dead-count { color: rgb(185, 193, 202); }
 .human-count { color: rgb(105, 239, 150); }
 .monster-count { color: rgb(255, 103, 107); }
+#selection-box {
+    display: none;
+    position: absolute;
+    border-width: 1px;
+    border-color: rgb(82, 213, 231);
+    background-color: rgba(82, 213, 231, 0.14);
+}
+#group, #group-back { display: none; }
+#group { flex-grow: 1; }
+#group Button { -unity-text-align: middle-left; padding-left: 10px; }
 #sidebar {
     position: absolute;
     right: 14px;
