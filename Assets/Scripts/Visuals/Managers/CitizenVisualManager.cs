@@ -21,6 +21,7 @@ namespace Visuals.Managers
         [Header("Visuals")] [SerializeField] private UnityEngine.Transform visualsRoot;
 
         private EntityManager _entityManager;
+        private World _visualWorld;
         private EntityQuery _citizenQuery;
 
         private readonly Dictionary<Entity, CitizenVisualInstance> _visuals = new();
@@ -66,6 +67,7 @@ namespace Visuals.Managers
                 return;
             }
 
+            _visualWorld = world;
             _entityManager = world.EntityManager;
 
             _citizenQuery = _entityManager.CreateEntityQuery(
@@ -95,7 +97,7 @@ namespace Visuals.Managers
 
         private void Update()
         {
-            if (!_initialized)
+            if (!_initialized || !_visualWorld.IsCreated)
                 return;
 
             UpdateVisuals();
@@ -173,6 +175,45 @@ namespace Visuals.Managers
                 _entityManager,
                 entity,
                 visual);
+        }
+
+        private static bool Visible(CitizenVisualInstance visual) =>
+            !visual.HiddenIndoors && visual.Transform != null && visual.GameObject.activeInHierarchy &&
+            (visual.SkinRenderer == null || (visual.SkinRenderer.enabled &&
+                !visual.SkinRenderer.forceRenderingOff && visual.SkinRenderer.gameObject.activeInHierarchy));
+
+        internal bool TryGetVisibleTransform(World world, Entity entity, out UnityEngine.Transform root)
+        {
+            root = null;
+            if (!_initialized || world != _visualWorld || !world.IsCreated ||
+                !_visuals.TryGetValue(entity, out var visual) || !Visible(visual) ||
+                !_entityManager.Exists(entity) || _entityManager.HasComponent<InsideBuilding>(entity))
+                return false;
+            root = visual.Transform;
+            return true;
+        }
+
+        internal Entity PickCharacter(World world, Ray ray, float limit, in CharacterPickVolume volume)
+        {
+            if (!_initialized || world != _visualWorld || !world.IsCreated) return Entity.Null;
+            Entity nearest = Entity.Null;
+            foreach (var pair in _visuals)
+            {
+                var visual = pair.Value;
+                if (!Visible(visual)) continue;
+                var feet = visual.Transform.position;
+                if (!volume.MayHit(ray, feet, limit) ||
+                    !_entityManager.HasComponent<KnockdownTarget>(pair.Key) ||
+                    _entityManager.HasComponent<InsideBuilding>(pair.Key))
+                    continue;
+
+                var body = _entityManager.GetComponentData<KnockdownTarget>(pair.Key);
+                float distance = volume.Distance(ray, feet, visual.Transform, body);
+                if (distance >= limit) continue;
+                limit = distance;
+                nearest = pair.Key;
+            }
+            return nearest;
         }
 
         private void RemoveUnusedVisuals()

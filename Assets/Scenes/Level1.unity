@@ -285,6 +285,7 @@ GameObject:
   - component: {fileID: 330585544}
   - component: {fileID: 330585547}
   - component: {fileID: 330585548}
+  - component: {fileID: 330585549}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -434,10 +435,33 @@ MonoBehaviour:
   movementSmoothTime: 0.15
   zoomSmoothTime: 0.2
   rotationSmoothTime: 0.12
-  initialFocusPoint: {x: 0, y: 121}
-  minBoundsXZ: {x: -50, y: 50}
-  maxBoundsXZ: {x: 50, y: 121.2}
+  initialFocusPoint: {x: 0, y: 121.2}
+  minBoundsXZ: {x: -80, y: -125}
+  maxBoundsXZ: {x: 55, y: 125}
   groundHeight: 0
+--- !u!114 &330585549
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 330585543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6901e17140a74f02b88a0e6315819c8e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StrategySelectionController
+  visuals: {fileID: 1582347846}
+  pickRadius: 0.7
+  standingHeight: 1.8
+  lyingLength: 1.8
+  characterRingRadius: 0.55
+  ringSegments: 40
+  lineWidth: 0.06
+  minimumGroundY: 0.25
+  groundOffset: 0.04
+  buildingPadding: 0.15
+  selectionColor: {r: 0, g: 0.12460315, b: 1, a: 1}
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
