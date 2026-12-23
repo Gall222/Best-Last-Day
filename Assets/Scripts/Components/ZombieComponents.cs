@@ -66,6 +66,16 @@ namespace Components
         public float AttackCooldown;
         public float CooldownRemaining;
 
+        public float3 ManualDirection;
+        public bool ManualDirectionLocked;
+        public readonly bool Manual => math.lengthsq(ManualDirection) > 0f;
+
+        public void ClearManual()
+        {
+            ManualDirection = default;
+            ManualDirectionLocked = false;
+        }
+
         public ZombieAttackState State;
         public int AttackType;
         

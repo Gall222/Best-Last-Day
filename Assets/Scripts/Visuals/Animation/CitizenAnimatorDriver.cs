@@ -88,7 +88,9 @@ namespace Visuals.Animation
             if (visual == null || visual.Animator == null)
                 return;
 
-            bool moving = animationState == CitizenAnimationState.Walking || animationState == CitizenAnimationState.SlowRun;
+            bool moving = animationState == CitizenAnimationState.Walking ||
+                          animationState == CitizenAnimationState.SlowRun ||
+                          animationState == CitizenAnimationState.ZombieWalk;
             UpdateDirection(visual, moving ? direction : default);
 
             if (animationState == CitizenAnimationState.None)

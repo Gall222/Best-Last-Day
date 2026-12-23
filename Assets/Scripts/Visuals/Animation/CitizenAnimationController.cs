@@ -68,7 +68,8 @@ namespace Visuals.Animation
             CitizenVisualInstance visual,
             BodyState bodyState,
             LyingPose lyingPose,
-            bool isMoving)
+            bool isMoving,
+            UnityEngine.Vector2 direction)
         {
             if (visual == null || visual.Animator == null)
                 return;
@@ -91,9 +92,9 @@ namespace Visuals.Animation
                 );
             }
 
-            _animatorDriver.Play(visual, animationState);
+            _animatorDriver.Play(visual, animationState, direction);
         }
-        
+
         public void UpdateHandAttack(CitizenVisualInstance visual, ref CitizenMelee swing, bool aiming)
         {
             if (visual == null || visual.Animator == null || !visual.Animator.isActiveAndEnabled)

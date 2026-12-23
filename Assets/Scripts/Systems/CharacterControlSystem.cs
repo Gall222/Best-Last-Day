@@ -73,8 +73,7 @@ namespace Systems
                 if (control.ValueRO.PlayerId != 0 && !StreetCharacter(e))
                     control.ValueRW.PlayerId = 0;
 
-            if (LocalCharacter != Entity.Null && (Available(LocalCharacter, out _) != Action.Release ||
-                !EntityManager.HasComponent<Citizen>(LocalCharacter)))
+            if (LocalCharacter != Entity.Null && Available(LocalCharacter, out _) != Action.Release)
                 DetachInput();
 
             while (requests.Count > 0)
@@ -85,7 +84,7 @@ namespace Systems
                 EntityManager.SetComponentData(e, new CharacterControl { PlayerId = take ? id : 0 });
                 ResetAutonomy(e, take);
                 if (!take) DetachInput();
-                else if (EntityManager.HasComponent<Citizen>(e))
+                else
                 {
                     LocalCharacter = e;
                     EntityManager.AddComponentData(e, default(CharacterInput));

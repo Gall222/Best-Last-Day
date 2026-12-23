@@ -73,12 +73,35 @@ namespace Systems.Zombie
             };
             NativeParallelMultiHashMap<int2, NeighborGridEntry> grid = default;
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
+            var inputs = SystemAPI.GetComponentLookup<CharacterInput>(true);
+            var motions = SystemAPI.GetComponentLookup<CharacterMotion>();
+            SystemAPI.TryGetSingleton<LocalPlayer>(out var player);
             foreach (var (transform, movement, target, attack, knockdown, obstacles, progress, entity)
                      in SystemAPI.Query<RefRW<LocalTransform>, RefRW<InfectedMovement>, RefRO<InfectedTarget>,
                              RefRO<ZombieAttack>, RefRO<KnockdownTarget>, RefRW<LocalObstacleAvoidance>,
                              RefRW<MovementProgress>>().WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
-                if (CharacterControl.Owned(controls, entity)) continue;
+                if (CharacterControl.Owned(controls, entity))
+                {
+                    if (!motions.HasComponent(entity)) continue;
+                    motions[entity] = default;
+                    // Only a manual swing permits direct movement during the attack.
+                    if (controls[entity].PlayerId != player.PlayerId ||
+                        knockdown.ValueRO.State != BodyState.Standing ||
+                        (!attack.ValueRO.Manual && (attack.ValueRO.State != ZombieAttackState.None ||
+                            attack.ValueRO.HitPending != 0)) ||
+                        !inputs.TryGetComponent(entity, out var input))
+                        continue;
+
+                    if (!grid.IsCreated && math.lengthsq(input.Direction) > 0f)
+                        grid = BuildGrid(ref state);
+                    motions[entity] = InfectedMovementController.MoveDirect(ref transform.ValueRW,
+                        movement.ValueRO.Speed, attack.ValueRO, input, deltaTime, config,
+                        obstacleProbe, grid, entity);
+                    continue;
+                }
+                // Release must not let pursuit or wandering rotate a committed manual swing.
+                if (attack.ValueRO.Manual) continue;
                 ref var local = ref obstacles.ValueRW;
                 ref var sample = ref progress.ValueRW;
                 ref var mover = ref movement.ValueRW;

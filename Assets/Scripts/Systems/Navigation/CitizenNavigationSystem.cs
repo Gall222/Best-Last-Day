@@ -145,16 +145,9 @@ namespace Systems.Navigation
                         {
                             var correction = NeighborAvoidanceCalculator.Calculate(transform.ValueRO.Position,
                                 input.Direction, AvoidanceRadius, grid, entity);
-                            float3 start = transform.ValueRO.Position;
-                            if (CitizenMovementController.MoveDirect(ref transform.ValueRW,
-                                movement.ValueRO, input, correction, deltaTime, obstacleProbe, combat))
-                            {
-                                float3 delta = transform.ValueRO.Position - start;
-                                delta.y = 0f;
-                                float3 localStep = math.mul(math.inverse(transform.ValueRO.Rotation), delta);
-                                motion.LocalDirection = math.normalizesafe(localStep.xz);
-                                motion.Running = input.Sprint;
-                            }
+                            motion.LocalDirection = CitizenMovementController.MoveDirect(ref transform.ValueRW,
+                                movement.ValueRO, input, correction, deltaTime, obstacleProbe, combat);
+                            motion.Running = motion.Moved && input.Sprint;
                         }
                         motions[entity] = motion;
                         if (manual)

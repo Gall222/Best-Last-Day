@@ -3,6 +3,8 @@ using Components;
 using Unity.Burst;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Transforms;
+using Systems.Movement;
 
 namespace Systems.Zombie
 {
@@ -12,6 +14,14 @@ namespace Systems.Zombie
     [UpdateAfter(typeof(Systems.Navigation.CitizenNavigationSystem))]
     public partial struct ZombieAttackDamageSystem : ISystem
     {
+        private EntityQuery _opponents;
+
+        public void OnCreate(ref SystemState state)
+        {
+            _opponents = SystemAPI.QueryBuilder().WithAll<Citizen, CharacterTeam, CitizenHealth,
+                CitizenStateComponent, LocalTransform>().WithNone<ZombieTag, InsideBuilding>().Build();
+        }
+
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
@@ -26,6 +36,8 @@ namespace Systems.Zombie
             var stateLookup =
                 SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
 
+            var teams = SystemAPI.GetComponentLookup<CharacterTeam>(true);
+            var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
             var doors = SystemAPI.GetComponentLookup<Door>();
             foreach (var (attack, entity) in SystemAPI.Query<RefRW<ZombieAttack>>()
                          .WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
@@ -45,7 +57,23 @@ namespace Systems.Zombie
                 attackData.HitTarget = Entity.Null;
                 attackData.HitDistanceSq = 0f;
 
-                if (doors.TryGetComponent(targetEntity, out var door))
+                bool manual = attackData.Manual;
+                if (manual)
+                {
+                    float3 facing = attackData.ManualDirection;
+                    if (attackData.State == ZombieAttackState.None)
+                        attackData.ClearManual();
+
+                    if (!hasWorld || !teams.TryGetComponent(entity, out var team) || team.Value != Team.Infection ||
+                        SystemAPI.GetComponent<KnockdownTarget>(entity).State != BodyState.Standing ||
+                        SystemAPI.GetComponent<InfectedHealth>(entity).Current <= 0f)
+                        continue;
+
+                    targetEntity = FindManualVictim(positions[entity].Position, facing, attackData.AttackRange,
+                        probe, positions, teams, stateLookup, healthLookup);
+                    if (targetEntity == Entity.Null) continue;
+                }
+                else if (doors.TryGetComponent(targetEntity, out var door))
                 {
                     // Movement is suspended until this hit is consumed, including the animation's last frame.
                     if (!hasWorld || door.State != DoorState.Closed || attackData.Damage <= 0f ||
@@ -67,21 +95,13 @@ namespace Systems.Zombie
                     continue;
                 }
 
-                if (targetEntity == Entity.Null || SystemAPI.HasComponent<InsideBuilding>(targetEntity) ||
-                    !healthLookup.HasComponent(targetEntity) ||
-                    !stateLookup.HasComponent(targetEntity))
-                    continue;
-
-                if (stateLookup[targetEntity].Value == CitizenState.Dead)
-                    continue;
-
-                if (hitDistanceSq >
-                    attackData.AttackRange * attackData.AttackRange)
-                    continue;
-
-                // Use the animation event positions, before either character could move again.
-                if (probe.TryProbe(attackData.HitOrigin, math.normalizesafe(attackData.HitOffset),
-                        math.sqrt(hitDistanceSq), out _, out _))
+                else if (targetEntity == Entity.Null || SystemAPI.HasComponent<InsideBuilding>(targetEntity) ||
+                         !healthLookup.HasComponent(targetEntity) ||
+                         !stateLookup.HasComponent(targetEntity) ||
+                         stateLookup[targetEntity].Value == CitizenState.Dead ||
+                         hitDistanceSq > attackData.AttackRange * attackData.AttackRange ||
+                         probe.TryProbe(attackData.HitOrigin, math.normalizesafe(attackData.HitOffset),
+                             math.sqrt(hitDistanceSq), out _, out _))
                     continue;
 
                 CitizenHealth health = healthLookup[targetEntity];
@@ -96,6 +116,29 @@ namespace Systems.Zombie
                 if (attackData.Damage > 0f && health.Current > 0f)
                     attackData.KnockdownVictim = targetEntity;
             }
+        }
+
+        private Entity FindManualVictim(float3 origin, float3 facing, float range, in MovementObstacleProbe probe,
+            in ComponentLookup<LocalTransform> positions, in ComponentLookup<CharacterTeam> teams,
+            in ComponentLookup<CitizenStateComponent> states, in ComponentLookup<CitizenHealth> health)
+        {
+            Entity victim = Entity.Null;
+            float nearest = float.PositiveInfinity;
+            using var candidates = _opponents.ToEntityArray(Unity.Collections.Allocator.Temp);
+            foreach (var candidate in candidates)
+            {
+                float2 offset = positions[candidate].Position.xz - origin.xz;
+                float distanceSq = math.lengthsq(offset);
+                if (distanceSq > range * range || distanceSq >= nearest ||
+                    teams[candidate].Value != Team.Survivors || health[candidate].Current <= 0f ||
+                    states[candidate].Value == CitizenState.Dead ||
+                    !MeleeGeometry.ClearSector(origin, facing, offset, probe))
+                    continue;
+
+                nearest = distanceSq;
+                victim = candidate;
+            }
+            return victim;
         }
     }
 }

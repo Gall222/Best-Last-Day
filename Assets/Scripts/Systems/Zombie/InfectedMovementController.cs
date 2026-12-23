@@ -13,6 +13,32 @@ namespace Systems.Zombie
         private const float MinDirectionLength = 0.0001f;
         private const float StopTolerance = 0.00001f;
 
+        internal static CharacterMotion MoveDirect(ref LocalTransform transform, float speed, in ZombieAttack attack,
+            in CharacterInput input, float dt, in InfectedMovementConfig config, in MovementObstacleProbe probe,
+            in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid, Entity entity)
+        {
+            bool aiming = input.AimHeld && attack.AttackRange > 0f;
+            bool combat = aiming || attack.Manual;
+            var motion = new CharacterMotion { Aiming = aiming, Combat = combat };
+            float turnRate = config.Local.TurnRate;
+            if (combat)
+            {
+                float3 direction = attack.Manual ? attack.ManualDirection : input.AimDirection(attack.AttackRange);
+                float3 facing = MovementSteering.Steer(transform.Rotation, direction,
+                    turnRate * dt, 1f);
+                transform.Rotation = quaternion.LookRotationSafe(facing, math.up());
+            }
+
+            if (math.lengthsq(input.Direction) > 0f)
+            {
+                float3 crowd = NeighborAvoidanceCalculator.Calculate(transform.Position, input.Direction,
+                    config.AvoidanceRadius, grid, entity);
+                motion.LocalDirection = LocalMovementCalculator.MoveDirect(ref transform, input.Direction, crowd,
+                    config.AvoidanceStrength, speed, turnRate, dt, probe, combat);
+            }
+            return motion;
+        }
+
         // A facing-only update is intentional and must not enter progress sampling.
         internal static bool Move(ref LocalTransform transform, float speed, float3 targetPosition,
             float stopDistance, float attackRange, float dt, uint id, in InfectedMovementConfig config,

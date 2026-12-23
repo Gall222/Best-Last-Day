@@ -27,13 +27,23 @@ namespace Visuals.Managers
             float3 currentPosition =
                 entityManager.GetComponentData<LocalTransform>(entity).Position;
 
+            // Keep the position sample current for the first AI frame after release.
             bool isMoving = IsMoving(visual, currentPosition);
+            Vector2 direction = default;
+            if (entityManager.HasComponent<CharacterMotion>(entity))
+            {
+                var motion = entityManager.GetComponentData<CharacterMotion>(entity);
+                isMoving = motion.Moved;
+                if (motion.Combat && isMoving)
+                    direction = motion.LocalDirection;
+            }
 
             _animationController.UpdateZombieAnimation(
                 visual,
                 bodyState.State,
                 bodyState.LyingPose,
-                isMoving);
+                isMoving,
+                direction);
 
             UpdateAttack(entityManager, entity, visual, bodyState.State);
         }
@@ -51,13 +61,14 @@ namespace Visuals.Managers
 
             if (bodyState != BodyState.Standing)
             {
-                if (attack.State != ZombieAttackState.None ||
+                if (attack.Manual || attack.State != ZombieAttackState.None ||
                     visual.UpperBodyAttackStarted ||
                     visual.UpperBodyAttackFinishing ||
                     visual.UpperBodyAttackRequested)
                 {
                     _animationController.CancelUpperBodyAttack(visual);
 
+                    attack.ClearManual();
                     attack.State = ZombieAttackState.None;
                     attack.AttackType = 0;
                     attack.HitPending = 0;
@@ -79,7 +90,14 @@ namespace Visuals.Managers
                     attack.AttackType);
 
                 if (startStatus == CitizenAnimatorDriver.AttackStartStatus.Waiting)
+                {
+                    if (attack.Manual && !attack.ManualDirectionLocked && visual.UpperBodyAttackRequested)
+                    {
+                        attack.ManualDirectionLocked = true;
+                        entityManager.SetComponentData(entity, attack);
+                    }
                     return;
+                }
 
                 if (startStatus == CitizenAnimatorDriver.AttackStartStatus.Unavailable)
                 {
@@ -88,9 +106,13 @@ namespace Visuals.Managers
                 }
 
                 attack.State = ZombieAttackState.Attacking;
-                entityManager.SetComponentData(entity, attack);
+                if (!attack.Manual)
+                {
+                    entityManager.SetComponentData(entity, attack);
+                    return;
+                }
             }
-            else if (attack.State == ZombieAttackState.Attacking)
+            if (attack.State == ZombieAttackState.Attacking)
             {
                 if (visual == null || visual.Animator == null)
                 {
@@ -104,7 +126,7 @@ namespace Visuals.Managers
                     attack.HitPending = 1;
                     attack.HitDistanceSq = float.MaxValue;
                     var targetEntity = attack.HitTarget;
-                    if (entityManager.Exists(targetEntity) &&
+                    if (!attack.Manual && entityManager.Exists(targetEntity) &&
                         !entityManager.HasComponent<InsideBuilding>(targetEntity) &&
                         entityManager.HasComponent<LocalTransform>(targetEntity))
                     {
@@ -127,6 +149,7 @@ namespace Visuals.Managers
                 // визуальный слой обновляется после ECS-систем в этом кадре.
                 if (attack.HitPending == 0)
                 {
+                    attack.ClearManual();
                     attack.HitTarget = Entity.Null;
                     attack.HitDistanceSq = 0f;
                 }
@@ -163,6 +186,7 @@ namespace Visuals.Managers
             attack.CooldownRemaining = attack.AttackCooldown;
             if (attack.HitPending == 0)
             {
+                attack.ClearManual();
                 attack.HitTarget = Entity.Null;
                 attack.HitDistanceSq = 0f;
             }

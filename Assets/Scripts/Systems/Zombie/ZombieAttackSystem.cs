@@ -16,6 +16,8 @@ namespace Systems.Zombie
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
+            var inputs = SystemAPI.GetComponentLookup<CharacterInput>();
+            SystemAPI.TryGetSingleton<LocalPlayer>(out var player);
 
             var stateLookup =
                 SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
@@ -49,7 +51,22 @@ namespace Systems.Zombie
                 );
 
                 // Не начинаем новую атаку, пока текущая не завершена.
-                if (owned || attackData.State != ZombieAttackState.None)
+                if (owned || attackData.Manual)
+                {
+                    CharacterInput input = default;
+                    if (owned && controls[entity].PlayerId == player.PlayerId &&
+                        inputs.TryGetComponent(entity, out input) && input.AttackRequested)
+                    {
+                        var consumed = input;
+                        consumed.AttackRequested = false;
+                        inputs[entity] = consumed;
+                    }
+
+                    UpdateManual(ref attackData, input, math.forward(transform.ValueRO.Rotation),
+                        knockdown.ValueRO.State == BodyState.Standing);
+                    continue;
+                }
+                if (attackData.State != ZombieAttackState.None)
                     continue;
 
                 // Сначала завершаем hit-событие предыдущей атаки.
@@ -108,6 +125,34 @@ namespace Systems.Zombie
                 
                 StartSwing(ref attackData, targetEntity);
             }
+        }
+
+        private static void UpdateManual(ref ZombieAttack attack, in CharacterInput input, float3 facing, bool standing)
+        {
+            // Preserve an inherited AI attack and any swing already sent to the Animator.
+            if (attack.ManualDirectionLocked || attack.HitPending != 0 ||
+                (!attack.Manual && attack.State != ZombieAttackState.None))
+                return;
+
+            if (!attack.Manual && (!input.AttackRequested || attack.CooldownRemaining > 0f))
+                return;
+
+            float3 direction = input.AimDirection(attack.AttackRange);
+            float alignment = math.dot(facing, direction);
+            if (!standing || alignment < MeleeGeometry.FacingThreshold)
+            {
+                attack.ClearManual();
+                attack.State = ZombieAttackState.None;
+                attack.AttackType = 0;
+                return;
+            }
+
+            bool ready = MeleeGeometry.CaughtUp(facing, attack.ManualDirection, alignment);
+            attack.ManualDirection = direction;
+            if (ready)
+                StartSwing(ref attack, Entity.Null);
+            else
+                attack.State = ZombieAttackState.None;
         }
 
         private static void StartSwing(ref ZombieAttack attackData, Entity recipient)

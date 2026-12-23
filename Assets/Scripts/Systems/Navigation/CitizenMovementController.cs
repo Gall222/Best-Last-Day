@@ -9,41 +9,11 @@ namespace Systems.Navigation
     {
         private const float AvoidanceStrength = 1.5f;
 
-        public static bool MoveDirect(ref LocalTransform transform, in CitizenMovement movement,
+        public static float2 MoveDirect(ref LocalTransform transform, in CitizenMovement movement,
             in CharacterInput input, float3 crowd, float dt, in MovementObstacleProbe probe,
-            bool keepFacing = false)
-        {
-            float3 desired = math.normalizesafe(input.Direction);
-            if (dt <= 0f || math.lengthsq(desired) == 0f) return false;
-            // Only lateral corrections. Neighbours cannot reverse the player's command.
-            float3 lateral = crowd - desired * math.dot(crowd, desired);
-            float3 direction = math.normalize(desired + lateral * AvoidanceStrength);
-            if (!keepFacing)
-            {
-                var facing = MovementSteering.Steer(transform.Rotation, direction,
-                    math.max(0f, movement.RotationSpeed) * dt, 1f);
-                transform.Rotation = quaternion.LookRotationSafe(facing, math.up());
-            }
-
-            float3 start = transform.Position;
-            float step = math.max(0f, input.Sprint ? movement.RunSpeed : movement.Speed) * dt;
-            float free = probe.LimitStep(start, direction, step, out var hit);
-            transform.Position += direction * free;
-            if (free < step)
-            {
-                float3 normal = math.normalizesafe(new float3(hit.SurfaceNormal.x, 0f, hit.SurfaceNormal.z));
-                float3 slide = direction - normal * math.dot(direction, normal);
-                float length = math.length(slide);
-                const float minTangent = 0.001f;
-                if (length > minTangent)
-                {
-                    slide /= length;
-                    transform.Position += slide * probe.LimitStep(transform.Position, slide, (step - free) * length);
-                }
-            }
-            const float motionEpsilonSq = 1e-10f;
-            return math.distancesq(start, transform.Position) > motionEpsilonSq;
-        }
+            bool keepFacing = false) =>
+            LocalMovementCalculator.MoveDirect(ref transform, input.Direction, crowd, AvoidanceStrength,
+                input.Sprint ? movement.RunSpeed : movement.Speed, movement.RotationSpeed, dt, probe, keepFacing);
 
         public static MovementStepResult Move(
             ref LocalTransform transform,

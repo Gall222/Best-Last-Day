@@ -1,6 +1,7 @@
 using Components;
 using Unity.Mathematics;
 using Unity.Physics;
+using Unity.Transforms;
 
 namespace Systems.Movement
 {
@@ -28,6 +29,41 @@ namespace Systems.Movement
     {
         private const float MinApproachAlignment = 0.5f; // 60 degrees, including lateral correction.
         private const float EscapeAlignment = 0.9999f;
+
+        internal static float2 MoveDirect(ref LocalTransform transform, float3 command, float3 crowd,
+            float strength, float speed, float turnRate, float dt, in MovementObstacleProbe probe, bool keepFacing)
+        {
+            if (dt <= 0f || math.lengthsq(command) == 0f) return default;
+            float3 direction = ApplyLateralCorrection(command, crowd, strength, out _);
+            if (!keepFacing)
+            {
+                var facing = MovementSteering.Steer(transform.Rotation, direction,
+                    math.max(0f, turnRate) * dt, 1f);
+                transform.Rotation = quaternion.LookRotationSafe(facing, math.up());
+            }
+
+            float3 start = transform.Position;
+            float step = math.max(0f, speed) * dt;
+            float free = probe.LimitStep(start, direction, step, out var hit);
+            transform.Position += direction * free;
+            if (free < step)
+            {
+                float3 normal = math.normalizesafe(new float3(hit.SurfaceNormal.x, 0f, hit.SurfaceNormal.z));
+                float3 slide = direction - normal * math.dot(direction, normal);
+                float length = math.length(slide);
+                const float minTangent = 0.001f;
+                if (length > minTangent)
+                {
+                    slide /= length;
+                    transform.Position += slide * probe.LimitStep(transform.Position, slide, (step - free) * length);
+                }
+            }
+            const float motionEpsilonSq = 1e-10f;
+            float3 delta = transform.Position - start;
+            if (math.lengthsq(delta) <= motionEpsilonSq) return default;
+            delta.y = 0f;
+            return math.normalizesafe(math.mul(math.inverse(transform.Rotation), delta).xz);
+        }
 
         internal static MovementStepResult EmptyStep()
         {

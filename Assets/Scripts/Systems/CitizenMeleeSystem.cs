@@ -14,7 +14,6 @@ namespace Systems
     [UpdateBefore(typeof(CitizenNavigationSystem))]
     public partial struct CitizenMeleeSystem : ISystem
     {
-        private const float FacingThreshold = 0.95f;
 
         public void OnUpdate(ref SystemState state)
         {
@@ -58,20 +57,17 @@ namespace Systems
                              (swing.Phase == MeleePhase.Turning || swing.Phase == MeleePhase.Starting))
                     {
                         // Do not queue a swing across a sharp turn or a release of aim.
-                        if (alignment < FacingThreshold)
+                        if (alignment < MeleeGeometry.FacingThreshold)
                         {
                             swing.EndSwing(swing.Cooldown);
                             continue;
                         }
-                        // Navigation steered to the preceding sample. Continuous mouse motion
-                        // must not require the next sample to be identical before starting.
-                        const float aligned = .9999f;
-                        bool caughtUp = math.dot(facing, swing.ManualDirection) >= aligned;
+                        bool ready = MeleeGeometry.CaughtUp(facing, swing.ManualDirection, alignment);
                         swing.ManualDirection = direction;
-                        swing.Phase = caughtUp || alignment >= aligned ? MeleePhase.Starting : MeleePhase.Turning;
+                        swing.Phase = ready ? MeleePhase.Starting : MeleePhase.Turning;
                     }
                     else if (able && requested && swing.Phase == MeleePhase.Ready &&
-                             swing.Cooldown <= 0f && alignment >= FacingThreshold &&
+                             swing.Cooldown <= 0f && alignment >= MeleeGeometry.FacingThreshold &&
                              SystemAPI.HasComponent<CitizenHealth>(entity) &&
                              SystemAPI.GetComponent<CitizenHealth>(entity).Current > 0f)
                     {
@@ -118,14 +114,9 @@ namespace Systems
         internal static bool CanStrike(float3 origin, float3 facing, float3 target, float range,
             in MovementObstacleProbe probe)
         {
-
             float3 offset = target - origin;
-            float distance = math.length(offset.xz);
-            if (math.lengthsq(offset) > range * range || distance < math.EPSILON)
-                return false;
-            float2 direction = offset.xz / distance;
-            return math.dot(facing.xz, direction) >= FacingThreshold &&
-                   !probe.TryProbe(origin, direction, distance, out _, out _);
+            return math.lengthsq(offset) <= range * range &&
+                   MeleeGeometry.ClearSector(origin, facing, offset.xz, probe);
         }
     }
 }

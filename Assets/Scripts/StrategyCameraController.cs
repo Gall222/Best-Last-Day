@@ -42,6 +42,7 @@ public sealed class StrategyCameraController : MonoBehaviour
     private EntityQuery _physics;
     private Camera _camera;
     private Vector3 _lastPosition;
+    private bool _isCitizen;
     private bool _focused = true, _cursorVisible;
     private CursorLockMode _cursorLock;
     private float _strategyNearClip;
@@ -163,6 +164,7 @@ public sealed class StrategyCameraController : MonoBehaviour
         {
             _world = world;
             _subject = subject;
+            _isCitizen = world.EntityManager.HasComponent<Citizen>(subject);
             _lastPosition = world.EntityManager.GetComponentData<LocalTransform>(subject).Position;
             _physics = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<PhysicsWorldSingleton>());
             thirdPerson.Begin(new Vector3(_focus.x, groundHeight, _focus.y), _yaw, cameraPitch, _distance);
@@ -194,7 +196,7 @@ public sealed class StrategyCameraController : MonoBehaviour
             _world.EntityManager.GetComponentData<KnockdownTarget>(_subject).State == BodyState.Standing;
         input.Direction = thirdPerson.Direction(_walk.ReadValue<Vector2>(), _look.ReadValue<Vector2>(),
             WheelTicks(Mouse.current?.scroll.y.ReadValue() ?? 0f), input.AimHeld, out var heading);
-        input.Sprint = _sprint.IsPressed() || Keyboard.current?.rightShiftKey.isPressed == true;
+        input.Sprint = _isCitizen && (_sprint.IsPressed() || Keyboard.current?.rightShiftKey.isPressed == true);
         input.AttackRequested = input.AimHeld && (_attack.WasPressedThisFrame() || _attack.IsPressed());
         if (input.AimHeld)
         {
