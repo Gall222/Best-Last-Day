@@ -13,4 +13,5 @@ MonoBehaviour:
   m_Name: AnimationVariant
   m_EditorClassIdentifier: Assembly-CSharp::Settings.AnimationVariantSettings
   humanHandAttackVariants: 4
+  humanHandHitTimes: {x: 0.31, y: 0.34, z: 0.48, w: 0.44}
   zombieHandAttackVariants: 2

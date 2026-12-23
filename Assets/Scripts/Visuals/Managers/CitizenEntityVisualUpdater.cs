@@ -54,7 +54,13 @@ namespace Visuals.Managers
                  (!fighting && visual.UpperBodyAttackType == CitizenAnimatorDriver.HumanHand)))
                 _animations.CancelUpperBodyAttack(visual);
 
-            if (entityManager.HasComponent<ZombieTag>(entity))
+            bool zombie = entityManager.HasComponent<ZombieTag>(entity);
+            bool direct = !zombie && bodyState.State == BodyState.Standing && state.Value != CitizenState.Dead &&
+                entityManager.HasComponent<CharacterMotion>(entity);
+            var motion = direct ? entityManager.GetComponentData<CharacterMotion>(entity) : default;
+            bool aiming = motion.Aiming && UnityEngine.Application.isFocused;
+            CitizenAnimatorDriver.SetAiming(visual, aiming);
+            if (zombie)
             {
                 _zombieVisualUpdater.Update(
                     entityManager,
@@ -72,7 +78,7 @@ namespace Visuals.Managers
                     visualState = swing.Moving != 0 ? CitizenState.Walking : CitizenState.Idle;
                     if (swing.Phase == MeleePhase.Starting || swing.Phase == MeleePhase.Playing)
                     {
-                        _animations.UpdateHandAttack(visual, ref swing);
+                        _animations.UpdateHandAttack(visual, ref swing, aiming);
                         entityManager.SetComponentData(entity, swing);
                     }
                     else if (visual.UpperBodyAttackType == CitizenAnimatorDriver.HumanHand)
@@ -95,10 +101,8 @@ namespace Visuals.Managers
                 }
                 var locomotion = CitizenAnimationState.None;
                 UnityEngine.Vector2 direction = default;
-                if (bodyState.State == BodyState.Standing && state.Value != CitizenState.Dead &&
-                    entityManager.HasComponent<CharacterMotion>(entity))
+                if (direct)
                 {
-                    var motion = entityManager.GetComponentData<CharacterMotion>(entity);
                     if (motion.Combat) direction = motion.LocalDirection;
                     if (!fighting)
                         locomotion = !motion.Moved ? CitizenAnimationState.Idle :

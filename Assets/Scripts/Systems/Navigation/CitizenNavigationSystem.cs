@@ -36,6 +36,7 @@ namespace Systems.Navigation
             var motions = SystemAPI.GetComponentLookup<CharacterMotion>();
             var swings = SystemAPI.GetComponentLookup<CitizenMelee>();
             SystemAPI.TryGetSingleton<LocalPlayer>(out var player);
+            SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var aimConfig);
             var navigationLookup = SystemAPI.GetComponentLookup<CitizenNavigation>();
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             var entrances = SystemAPI.GetComponentLookup<BuildingEntrance>(true);
@@ -118,20 +119,27 @@ namespace Systems.Navigation
                     swings.TryGetComponent(entity, out swing) && swing.Manual;
                 if (owned || manual)
                 {
-                    if (manual && knockdownTarget.ValueRO.State == BodyState.Standing)
+                    CharacterInput input = default;
+                    bool localControl = owned && controls[entity].PlayerId == player.PlayerId &&
+                        inputs.TryGetComponent(entity, out input);
+                    bool standing = knockdownTarget.ValueRO.State == BodyState.Standing &&
+                        citizenState.ValueRO.Value != CitizenState.Dead;
+                    bool aiming = localControl && standing && input.AimHeld && aimConfig.Range > 0f;
+                    bool combat = manual || aiming;
+                    if (combat && standing)
                     {
                         float turn = movement.ValueRO.RotationSpeed;
-                        float3 heading = MovementSteering.Steer(transform.ValueRO.Rotation, swing.ManualDirection,
+                        float3 facing = manual ? swing.ManualDirection : input.AimDirection(aimConfig.Range);
+                        float3 heading = MovementSteering.Steer(transform.ValueRO.Rotation, facing,
                             (turn > 0f ? turn : walkingSettings.TurnRate) * deltaTime, 1f);
                         transform.ValueRW.Rotation = quaternion.LookRotationSafe(heading, math.up());
                     }
                     if (!owned) continue; // MoveFighters handles AI. A released manual swing only turns.
-                    if (motions.HasComponent(entity) && inputs.TryGetComponent(entity, out var input))
+                    if (motions.HasComponent(entity))
                     {
-                        CharacterMotion motion = default;
-                        if (manual) input.Sprint = false;
-                        if (controls[entity].PlayerId == player.PlayerId &&
-                            knockdownTarget.ValueRO.State == BodyState.Standing &&
+                        var motion = new CharacterMotion { Aiming = aiming, Combat = combat };
+                        if (combat) input.Sprint = false;
+                        if (localControl && standing &&
                             (citizenState.ValueRO.Value == CitizenState.Idle || manual) &&
                             math.lengthsq(input.Direction) > 0f)
                         {
@@ -139,14 +147,13 @@ namespace Systems.Navigation
                                 input.Direction, AvoidanceRadius, grid, entity);
                             float3 start = transform.ValueRO.Position;
                             if (CitizenMovementController.MoveDirect(ref transform.ValueRW,
-                                movement.ValueRO, input, correction, deltaTime, obstacleProbe, manual))
+                                movement.ValueRO, input, correction, deltaTime, obstacleProbe, combat))
                             {
                                 float3 delta = transform.ValueRO.Position - start;
                                 delta.y = 0f;
                                 float3 localStep = math.mul(math.inverse(transform.ValueRO.Rotation), delta);
                                 motion.LocalDirection = math.normalizesafe(localStep.xz);
                                 motion.Running = input.Sprint;
-                                motion.Combat = manual;
                             }
                         }
                         motions[entity] = motion;

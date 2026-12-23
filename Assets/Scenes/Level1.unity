@@ -453,6 +453,11 @@ MonoBehaviour:
     distanceSmoothing: 0.18
     obstacleRadius: 0.25
     transitionDuration: 0.55
+    aimDistance: 2.5
+    shoulderOffset: 0.65
+    aimFocusHeight: 3
+    aimTransitionDuration: 0.2
+    aimSensitivityMultiplier: 0.75
 --- !u!114 &330585549
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -1,4 +1,5 @@
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace Components
 {
@@ -27,7 +28,16 @@ namespace Components
         public Unity.Mathematics.float3 Direction;
         public bool Sprint;
         public bool AttackRequested;
-        public Unity.Mathematics.float3 AttackDirection;
+        public bool AimHeld;
+        public float3 AimForward;
+        public float AimOffset;
+
+        // Intersect the horizontal reticle ray with the plane one melee reach ahead.
+        public readonly float3 AimDirection(float range)
+        {
+            if (!AimHeld || range <= 0f) return default;
+            return math.normalizesafe(AimForward * range + math.cross(math.up(), AimForward) * AimOffset);
+        }
     }
 
     // Direct movement result. The command remains unchanged when a strike caps speed.
@@ -36,6 +46,7 @@ namespace Components
         public Unity.Mathematics.float2 LocalDirection;
         public bool Running;
         public bool Combat;
+        public bool Aiming;
         public readonly bool Moved => Unity.Mathematics.math.lengthsq(LocalDirection) > 0f;
     }
 

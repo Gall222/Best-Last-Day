@@ -94,7 +94,7 @@ namespace Visuals.Animation
             _animatorDriver.Play(visual, animationState);
         }
         
-        public void UpdateHandAttack(CitizenVisualInstance visual, ref CitizenMelee swing)
+        public void UpdateHandAttack(CitizenVisualInstance visual, ref CitizenMelee swing, bool aiming)
         {
             if (visual == null || visual.Animator == null || !visual.Animator.isActiveAndEnabled)
             {
@@ -105,6 +105,14 @@ namespace Visuals.Animation
 
             if (swing.Phase == MeleePhase.Starting)
             {
+                // Once the Animator has entered the blend, the swing must finish even without aim.
+                if (swing.Manual && !aiming &&
+                    !CitizenAnimatorDriver.EnteringHandAttack(visual.Animator))
+                {
+                    _animatorDriver.CancelUpperBodyAttack(visual);
+                    swing.EndSwing(swing.Cooldown);
+                    return;
+                }
                 var status = _animatorDriver.UpdateUpperBodyAttackStart(visual, CitizenAnimatorDriver.HumanHand);
                 if (status == CitizenAnimatorDriver.AttackStartStatus.Waiting)
                     return;

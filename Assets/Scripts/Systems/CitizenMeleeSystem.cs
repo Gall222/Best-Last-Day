@@ -14,6 +14,8 @@ namespace Systems
     [UpdateBefore(typeof(CitizenNavigationSystem))]
     public partial struct CitizenMeleeSystem : ISystem
     {
+        private const float FacingThreshold = 0.95f;
+
         public void OnUpdate(ref SystemState state)
         {
             bool configured = SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var config);
@@ -43,8 +45,7 @@ namespace Systems
                     {
                         var input = inputs[entity];
                         input.AttackRequested = false; // Busy and cooldown presses expire on this tick.
-                        direction = input.AttackDirection;
-                        direction.y = 0;
+                        direction = input.AimDirection(config.Range);
                         inputs[entity] = input;
                     }
                     bool able = configured && body.ValueRO.State == BodyState.Standing &&
@@ -53,12 +54,18 @@ namespace Systems
                         swing.EndSwing(config.Cooldown);
                     else if (swing.Phase == MeleePhase.Turning)
                     {
+                        if (!owned || !inputs.HasComponent(entity) || !inputs[entity].AimHeld)
+                        {
+                            swing.EndSwing(swing.Cooldown);
+                            continue;
+                        }
                         const float aligned = .9999f;
                         if (math.dot(math.forward(transform.ValueRO.Rotation), swing.ManualDirection) >= aligned)
                             swing.Phase = MeleePhase.Starting;
                     }
                     else if (able && requested && swing.Phase == MeleePhase.Ready &&
-                             swing.Cooldown <= 0f && math.lengthsq(direction) > math.EPSILON &&
+                             swing.Cooldown <= 0f &&
+                             math.dot(math.forward(transform.ValueRO.Rotation), direction) >= FacingThreshold &&
                              SystemAPI.HasComponent<CitizenHealth>(entity) &&
                              SystemAPI.GetComponent<CitizenHealth>(entity).Current > 0f)
                     {
@@ -105,13 +112,13 @@ namespace Systems
         internal static bool CanStrike(float3 origin, float3 facing, float3 target, float range,
             in MovementObstacleProbe probe)
         {
-            const float facingThreshold = 0.95f;
+
             float3 offset = target - origin;
             float distance = math.length(offset.xz);
             if (math.lengthsq(offset) > range * range || distance < math.EPSILON)
                 return false;
             float2 direction = offset.xz / distance;
-            return math.dot(facing.xz, direction) >= facingThreshold &&
+            return math.dot(facing.xz, direction) >= FacingThreshold &&
                    !probe.TryProbe(origin, direction, distance, out _, out _);
         }
     }

@@ -21,6 +21,7 @@ namespace Visuals.Instances
         public int UpperBodyAttackType;
         public int LastAnimationState = -1;
         public Vector2 BlendDirection;
+        public bool? LastAiming;
         public int LastBodyAnimationState = -1;
         public float LastDeathAmount = -1f;
         public int LastReportedFinishedAnimation = -1;

@@ -21,6 +21,14 @@ namespace Visuals.Managers
         [Header("Visuals")] [SerializeField] private UnityEngine.Transform visualsRoot;
 
         private EntityManager _entityManager;
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (focused) return;
+            foreach (var visual in _visuals.Values)
+                if (visual.LastAiming == true)
+                    CitizenAnimatorDriver.SetAiming(visual, false);
+        }
         private World _visualWorld;
         private EntityQuery _citizenQuery;
 

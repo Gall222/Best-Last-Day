@@ -46,7 +46,8 @@ public sealed class StrategyCameraController : MonoBehaviour
     private CursorLockMode _cursorLock;
     private float _strategyNearClip;
     private const float OrbitNearClip = .1f;
-    private InputAction _walk, _look, _sprint, _attack;
+    private InputAction _walk, _look, _sprint, _attack, _aim;
+    public bool IsAiming { get; private set; }
     private InputActionMap _cameraMap;
     private InputActionMap _playerMap;
     private InputAction _move, _rotate, _zoom, _boost;
@@ -65,6 +66,7 @@ public sealed class StrategyCameraController : MonoBehaviour
         _look = _playerMap?.FindAction("Look", true);
         _sprint = _playerMap?.FindAction("Sprint", true);
         _attack = _playerMap?.FindAction("Attack", true);
+        _aim = _playerMap?.FindAction("Aim", true);
         _move = _cameraMap?.FindAction("Move");
         _rotate = _cameraMap?.FindAction("Rotate");
         _zoom = _cameraMap?.FindAction("Zoom");
@@ -117,6 +119,7 @@ public sealed class StrategyCameraController : MonoBehaviour
 
     private void ClearCommand()
     {
+        IsAiming = false;
         if (_world is { IsCreated: true } && _world.EntityManager.HasComponent<CharacterInput>(_subject))
             _world.EntityManager.SetComponentData(_subject, default(CharacterInput));
     }
@@ -187,14 +190,19 @@ public sealed class StrategyCameraController : MonoBehaviour
         }
         if (Cursor.lockState != CursorLockMode.Locked) LockCursor();
         var input = _world.EntityManager.GetComponentData<CharacterInput>(_subject);
+        input.AimHeld = _aim.IsPressed() &&
+            _world.EntityManager.GetComponentData<KnockdownTarget>(_subject).State == BodyState.Standing;
         input.Direction = thirdPerson.Direction(_walk.ReadValue<Vector2>(), _look.ReadValue<Vector2>(),
-            WheelTicks(Mouse.current?.scroll.y.ReadValue() ?? 0f));
+            WheelTicks(Mouse.current?.scroll.y.ReadValue() ?? 0f), input.AimHeld);
         input.Sprint = _sprint.IsPressed() || Keyboard.current?.rightShiftKey.isPressed == true;
-        input.AttackRequested = _attack.WasPressedThisFrame() || _attack.IsPressed();
-        // Use the horizontal heading displayed at the instant of the click.
-        input.AttackDirection = input.AttackRequested
-            ? Quaternion.Euler(0f, _camera.transform.eulerAngles.y, 0f) * Vector3.forward
-            : Vector3.zero;
+        input.AttackRequested = input.AimHeld && (_attack.WasPressedThisFrame() || _attack.IsPressed());
+        if (input.AimHeld)
+        {
+            var ray = _camera.ViewportPointToRay(new Vector3(.5f, .5f));
+            var forward = Vector3.ProjectOnPlane(ray.direction, Vector3.up).normalized;
+            input.AimForward = forward;
+            input.AimOffset = Vector3.Dot(ray.origin - _lastPosition, Vector3.Cross(Vector3.up, forward));
+        }
         _world.EntityManager.SetComponentData(_subject, input);
     }
 
@@ -237,7 +245,9 @@ public sealed class StrategyCameraController : MonoBehaviour
         {
             if (_physics.TryGetSingleton<PhysicsWorldSingleton>(out var physics) && physics.NumBodies > 0)
             {
-                var pose = thirdPerson.Evaluate(_lastPosition, dt, _camera, physics.CollisionWorld, _subject);
+                IsAiming = _focused && _world.EntityManager.GetComponentData<CharacterInput>(_subject).AimHeld &&
+                    _world.EntityManager.GetComponentData<CharacterMotion>(_subject).Aiming;
+                var pose = thirdPerson.Evaluate(_lastPosition, dt, _camera, physics.CollisionWorld, _subject, IsAiming);
                 transform.SetPositionAndRotation(pose.position, pose.rotation);
             }
             return;

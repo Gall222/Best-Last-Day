@@ -8,9 +8,39 @@ namespace Visuals.Animation
 {
     public sealed class CitizenAnimatorDriver
     {
+        private static readonly int AimHash = Animator.StringToHash("IsAiming");
+
+        internal static void SetAiming(CitizenVisualInstance visual, bool aiming)
+        {
+            if (visual.LastAiming == aiming || !visual.Animator || !visual.Animator.runtimeAnimatorController)
+                return;
+
+            visual.LastAiming = aiming;
+            // Some external visuals use controllers without the optional aim parameter.
+            for (int i = 0; i < visual.Animator.parameterCount; i++)
+            {
+                var parameter = visual.Animator.GetParameter(i);
+                if (parameter.nameHash != AimHash || parameter.type != AnimatorControllerParameterType.Bool)
+                    continue;
+                visual.Animator.SetBool(AimHash, aiming);
+                return;
+            }
+        }
+
         internal const int HumanHand = 1;
         private const int AttackLayer = 1;
         private static readonly int EmptyPath = Animator.StringToHash("UpperBodyAttack.Empty");
+
+        private static readonly int FightIdlePath = Animator.StringToHash("UpperBodyAttack.Fight Idle");
+
+        private static bool Ready(AnimatorStateInfo state, int attackType) =>
+            state.shortNameHash == AnimatorStateHashes.UpperBodyAttackEmpty ||
+            (attackType == HumanHand && state.fullPathHash == FightIdlePath);
+
+        public static bool EnteringHandAttack(Animator animator) =>
+            animator.GetCurrentAnimatorStateInfo(AttackLayer).shortNameHash == AnimatorStateHashes.HumanHandAttack ||
+            (animator.IsInTransition(AttackLayer) &&
+             animator.GetNextAnimatorStateInfo(AttackLayer).shortNameHash == AnimatorStateHashes.HumanHandAttack);
 
         public enum AttackStartStatus : byte
         {
@@ -170,8 +200,7 @@ namespace Visuals.Animation
                 !visual.UpperBodyAttackStarted)
             {
                 if (animator.IsInTransition(AttackLayer) ||
-                    animator.GetCurrentAnimatorStateInfo(AttackLayer).shortNameHash !=
-                    AnimatorStateHashes.UpperBodyAttackEmpty ||
+                    !Ready(animator.GetCurrentAnimatorStateInfo(AttackLayer), attackType) ||
                     animator.GetInteger(AnimatorStateHashes.UpperBodyAttack) != 0)
                     return AttackStartStatus.Waiting;
 
@@ -192,7 +221,7 @@ namespace Visuals.Animation
             {
                 visual.UpperBodyAttackRequested = false;
                 visual.UpperBodyAttackStarted = true;
-                // HumanHandAttack → Empty tests the parameter at exit time 1.
+                // Both human return transitions test the parameter at exit time 1.
                 if (attackType == HumanHand)
                     ResetUpperBodyAttack(visual);
                 return AttackStartStatus.Started;
@@ -221,6 +250,11 @@ namespace Visuals.Animation
                 (visual.Animator.IsInTransition(AttackLayer) ||
                  visual.Animator.GetCurrentAnimatorStateInfo(AttackLayer).shortNameHash != AnimatorStateHashes.UpperBodyAttackEmpty))
                 visual.Animator.Play(EmptyPath, AttackLayer, 0f);
+            ClearAttack(visual);
+        }
+
+        private void ClearAttack(CitizenVisualInstance visual)
+        {
             ResetUpperBodyAttack(visual);
             visual.UpperBodyAttackRequested = false;
             visual.UpperBodyAttackStarted = false;
@@ -244,11 +278,14 @@ namespace Visuals.Animation
                 if (animator.IsInTransition(AttackLayer))
                     return false;
                 var current = animator.GetCurrentAnimatorStateInfo(AttackLayer);
-                if (current.shortNameHash != AnimatorStateHashes.UpperBodyAttackEmpty &&
-                    current.normalizedTime < 1f)
-                    return false;
-                // A long frame can skip the exit condition. Never request the same clip again.
-                CancelUpperBodyAttack(visual);
+                if (!Ready(current, HumanHand))
+                {
+                    if (current.normalizedTime < 1f)
+                        return false;
+                    // A long frame can skip the exit condition.
+                    animator.Play(visual.LastAiming == true ? FightIdlePath : EmptyPath, AttackLayer, 0f);
+                }
+                ClearAttack(visual);
                 return true;
             }
 

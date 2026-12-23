@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="StrategyInfoPanel.uss" />
+    <ui:VisualElement name="strategy-layer" picking-mode="Ignore">
     <ui:VisualElement name="building-counters" picking-mode="Ignore" />
     <ui:VisualElement name="selection-box" picking-mode="Ignore" />
     <ui:VisualElement name="sidebar">
@@ -24,4 +25,6 @@
             </ui:Foldout>
         </ui:ScrollView>
     </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="aim-reticle" picking-mode="Ignore" />
 </ui:UXML>

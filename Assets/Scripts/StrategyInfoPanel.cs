@@ -19,7 +19,7 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     private double nextRefresh;
     private World world;
     private Entity current;
-    private VisualElement documentRoot;
+    private VisualElement strategyLayer, reticle;
     private VisualElement sidebar;
     private ScrollView content;
     private Label title, summary, section, details, location;
@@ -79,10 +79,11 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     {
         if (!selection) selection = FindAnyObjectByType<StrategySelectionController>();
         var root = GetComponent<UIDocument>().rootVisualElement;
-        documentRoot = root;
+        strategyLayer = root?.Q("strategy-layer");
+        reticle = root?.Q("aim-reticle");
         sidebar = root?.Q("sidebar");
         var layer = root?.Q("building-counters");
-        if (!selection || sidebar == null || layer == null)
+        if (!selection || sidebar == null || layer == null || strategyLayer == null || reticle == null)
         {
             Debug.LogError("Назначьте StrategyInfoPanel.uxml и StrategySelectionController.", this);
             enabled = false;
@@ -126,6 +127,7 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     {
         if (active != this) return;
         ShowBox(null);
+        reticle.style.display = DisplayStyle.None;
         active = null;
         groupBack.clicked -= ReturnToGroup;
         group.itemsSource = null;
@@ -182,7 +184,8 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     private void LateUpdate()
     {
         bool hidden = selection && selection.InThirdPerson;
-        documentRoot.style.display = hidden ? DisplayStyle.None : DisplayStyle.Flex;
+        strategyLayer.style.display = hidden ? DisplayStyle.None : DisplayStyle.Flex;
+        reticle.style.display = hidden && selection.IsAiming ? DisplayStyle.Flex : DisplayStyle.None;
         if (hidden) return;
         if (countersDirty)
         {

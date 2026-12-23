@@ -124,6 +124,7 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     // The caller supplies the owning world; Entity indices alone can coincide across worlds.
     public bool InThirdPerson => _strategy && _strategy.InThirdPerson;
+    public bool IsAiming => _strategy && _strategy.IsAiming;
 
     public bool TrySelect(World world, Entity entity)
     {
