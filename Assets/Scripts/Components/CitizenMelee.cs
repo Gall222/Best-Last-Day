@@ -23,6 +23,7 @@ namespace Components
         public byte HitConsumed;
         public bool FinishBeforeAI;
         public float3 ManualDirection;
+        public bool ManualDirectionLocked;
         public readonly bool Manual => math.lengthsq(ManualDirection) > 0f;
         public Entity KnockdownVictim;
 

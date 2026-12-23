@@ -193,15 +193,17 @@ public sealed class StrategyCameraController : MonoBehaviour
         input.AimHeld = _aim.IsPressed() &&
             _world.EntityManager.GetComponentData<KnockdownTarget>(_subject).State == BodyState.Standing;
         input.Direction = thirdPerson.Direction(_walk.ReadValue<Vector2>(), _look.ReadValue<Vector2>(),
-            WheelTicks(Mouse.current?.scroll.y.ReadValue() ?? 0f), input.AimHeld);
+            WheelTicks(Mouse.current?.scroll.y.ReadValue() ?? 0f), input.AimHeld, out var heading);
         input.Sprint = _sprint.IsPressed() || Keyboard.current?.rightShiftKey.isPressed == true;
         input.AttackRequested = input.AimHeld && (_attack.WasPressedThisFrame() || _attack.IsPressed());
         if (input.AimHeld)
         {
             var ray = _camera.ViewportPointToRay(new Vector3(.5f, .5f));
-            var forward = Vector3.ProjectOnPlane(ray.direction, Vector3.up).normalized;
-            input.AimForward = forward;
-            input.AimOffset = Vector3.Dot(ray.origin - _lastPosition, Vector3.Cross(Vector3.up, forward));
+            // Measure the resolved shoulder offset in the displayed frame, then rotate it
+            // with this input sample. The camera transform receives the new yaw in LateUpdate.
+            var displayedForward = Vector3.ProjectOnPlane(ray.direction, Vector3.up).normalized;
+            input.AimForward = heading;
+            input.AimOffset = Vector3.Dot(ray.origin - _lastPosition, Vector3.Cross(Vector3.up, displayedForward));
         }
         _world.EntityManager.SetComponentData(_subject, input);
     }

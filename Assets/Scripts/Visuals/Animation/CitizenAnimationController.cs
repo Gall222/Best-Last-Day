@@ -114,6 +114,9 @@ namespace Visuals.Animation
                     return;
                 }
                 var status = _animatorDriver.UpdateUpperBodyAttackStart(visual, CitizenAnimatorDriver.HumanHand);
+                // Waiting for a ready layer is distinct from a dispatched Animator request.
+                if (swing.Manual && visual.UpperBodyAttackRequested)
+                    swing.ManualDirectionLocked = true;
                 if (status == CitizenAnimatorDriver.AttackStartStatus.Waiting)
                     return;
                 swing.Phase = status == CitizenAnimatorDriver.AttackStartStatus.Started

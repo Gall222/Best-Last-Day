@@ -38,41 +38,47 @@ namespace Systems
                 bool owned = CharacterControl.Owned(controls, entity);
                 if (swing.FinishBeforeAI || owned)
                 {
-                    bool requested = owned && controls[entity].PlayerId == player.PlayerId &&
-                        inputs.HasComponent(entity) && inputs[entity].AttackRequested;
-                    float3 direction = default;
+                    CharacterInput input = default;
+                    bool local = owned && controls[entity].PlayerId == player.PlayerId &&
+                        inputs.TryGetComponent(entity, out input);
+                    bool requested = local && input.AttackRequested;
                     if (requested)
                     {
-                        var input = inputs[entity];
                         input.AttackRequested = false; // Busy and cooldown presses expire on this tick.
-                        direction = input.AimDirection(config.Range);
                         inputs[entity] = input;
                     }
+                    float3 direction = local ? input.AimDirection(config.Range) : default;
+                    float3 facing = math.forward(transform.ValueRO.Rotation);
+                    float alignment = math.dot(facing, direction);
                     bool able = configured && body.ValueRO.State == BodyState.Standing &&
                         status.ValueRO.Value != CitizenState.Dead;
                     if (swing.Phase == MeleePhase.Finished || (!able && swing.Phase != MeleePhase.Ready))
                         swing.EndSwing(config.Cooldown);
-                    else if (swing.Phase == MeleePhase.Turning)
+                    else if (swing.Manual && !swing.ManualDirectionLocked &&
+                             (swing.Phase == MeleePhase.Turning || swing.Phase == MeleePhase.Starting))
                     {
-                        if (!owned || !inputs.HasComponent(entity) || !inputs[entity].AimHeld)
+                        // Do not queue a swing across a sharp turn or a release of aim.
+                        if (alignment < FacingThreshold)
                         {
                             swing.EndSwing(swing.Cooldown);
                             continue;
                         }
+                        // Navigation steered to the preceding sample. Continuous mouse motion
+                        // must not require the next sample to be identical before starting.
                         const float aligned = .9999f;
-                        if (math.dot(math.forward(transform.ValueRO.Rotation), swing.ManualDirection) >= aligned)
-                            swing.Phase = MeleePhase.Starting;
+                        bool caughtUp = math.dot(facing, swing.ManualDirection) >= aligned;
+                        swing.ManualDirection = direction;
+                        swing.Phase = caughtUp || alignment >= aligned ? MeleePhase.Starting : MeleePhase.Turning;
                     }
                     else if (able && requested && swing.Phase == MeleePhase.Ready &&
-                             swing.Cooldown <= 0f &&
-                             math.dot(math.forward(transform.ValueRO.Rotation), direction) >= FacingThreshold &&
+                             swing.Cooldown <= 0f && alignment >= FacingThreshold &&
                              SystemAPI.HasComponent<CitizenHealth>(entity) &&
                              SystemAPI.GetComponent<CitizenHealth>(entity).Current > 0f)
                     {
                         swing = new CitizenMelee
                         {
                             Phase = MeleePhase.Turning,
-                            ManualDirection = math.normalize(direction),
+                            ManualDirection = direction,
                             FinishBeforeAI = true
                         };
                     }

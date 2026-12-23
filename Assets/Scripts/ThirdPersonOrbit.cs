@@ -53,7 +53,7 @@ public sealed class ThirdPersonOrbit
         elapsed = aim = 0;
     }
 
-    public Vector3 Direction(Vector2 move, Vector2 look, float ticks, bool aiming)
+    public Vector3 Direction(Vector2 move, Vector2 look, float ticks, bool aiming, out Vector3 forward)
     {
         if (aiming)
         {
@@ -63,7 +63,9 @@ public sealed class ThirdPersonOrbit
         yaw = Mathf.Repeat(yaw + look.x * sensitivity, 360f);
         pitch = Mathf.Clamp(pitch - look.y * sensitivity, minPitch, maxPitch);
         zoom = Mathf.Clamp(zoom - ticks * zoomStep, minDistance, maxDistance);
-        return Quaternion.Euler(0, yaw, 0) * Vector3.ClampMagnitude(new Vector3(move.x, 0, move.y), 1);
+        var heading = Quaternion.Euler(0, yaw, 0);
+        forward = heading * Vector3.forward;
+        return heading * Vector3.ClampMagnitude(new Vector3(move.x, 0, move.y), 1);
     }
 
     private static float Blend(float dt, float seconds) => seconds <= 0 ? 1 : 1 - Mathf.Exp(-dt / seconds);
