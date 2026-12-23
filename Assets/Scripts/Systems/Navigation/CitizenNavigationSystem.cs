@@ -32,7 +32,9 @@ namespace Systems.Navigation
         public void OnUpdate(ref SystemState state)
         {
             float deltaTime = SystemAPI.Time.DeltaTime;
-            var inputs = SystemAPI.GetComponentLookup<CharacterInput>();
+            var inputs = SystemAPI.GetComponentLookup<CharacterInput>(true);
+            var motions = SystemAPI.GetComponentLookup<CharacterMotion>();
+            var swings = SystemAPI.GetComponentLookup<CitizenMelee>();
             SystemAPI.TryGetSingleton<LocalPlayer>(out var player);
             var navigationLookup = SystemAPI.GetComponentLookup<CitizenNavigation>();
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
@@ -110,21 +112,49 @@ namespace Systems.Navigation
                          RefRW<LocalObstacleAvoidance>,
                          RefRW<MovementProgress>>().WithNone<InsideBuilding>().WithEntityAccess())
             {
-                if (CharacterControl.Owned(controls, entity))
+                bool owned = CharacterControl.Owned(controls, entity);
+                CitizenMelee swing = default;
+                bool manual = (owned || citizenState.ValueRO.Value == CitizenState.Fighting) &&
+                    swings.TryGetComponent(entity, out swing) && swing.Manual;
+                if (owned || manual)
                 {
-                    if (inputs.TryGetComponent(entity, out var input))
+                    if (manual && knockdownTarget.ValueRO.State == BodyState.Standing)
                     {
-                        input.Moved = false;
+                        float turn = movement.ValueRO.RotationSpeed;
+                        float3 heading = MovementSteering.Steer(transform.ValueRO.Rotation, swing.ManualDirection,
+                            (turn > 0f ? turn : walkingSettings.TurnRate) * deltaTime, 1f);
+                        transform.ValueRW.Rotation = quaternion.LookRotationSafe(heading, math.up());
+                    }
+                    if (!owned) continue; // MoveFighters handles AI. A released manual swing only turns.
+                    if (motions.HasComponent(entity) && inputs.TryGetComponent(entity, out var input))
+                    {
+                        CharacterMotion motion = default;
+                        if (manual) input.Sprint = false;
                         if (controls[entity].PlayerId == player.PlayerId &&
                             knockdownTarget.ValueRO.State == BodyState.Standing &&
-                            citizenState.ValueRO.Value == CitizenState.Idle && math.lengthsq(input.Direction) > 0f)
+                            (citizenState.ValueRO.Value == CitizenState.Idle || manual) &&
+                            math.lengthsq(input.Direction) > 0f)
                         {
                             var correction = NeighborAvoidanceCalculator.Calculate(transform.ValueRO.Position,
                                 input.Direction, AvoidanceRadius, grid, entity);
-                            input.Moved = CitizenMovementController.MoveDirect(ref transform.ValueRW,
-                                movement.ValueRO, input, correction, deltaTime, obstacleProbe);
+                            float3 start = transform.ValueRO.Position;
+                            if (CitizenMovementController.MoveDirect(ref transform.ValueRW,
+                                movement.ValueRO, input, correction, deltaTime, obstacleProbe, manual))
+                            {
+                                float3 delta = transform.ValueRO.Position - start;
+                                delta.y = 0f;
+                                float3 localStep = math.mul(math.inverse(transform.ValueRO.Rotation), delta);
+                                motion.LocalDirection = math.normalizesafe(localStep.xz);
+                                motion.Running = input.Sprint;
+                                motion.Combat = manual;
+                            }
                         }
-                        inputs[entity] = input;
+                        motions[entity] = motion;
+                        if (manual)
+                        {
+                            swing.Moving = (byte)(motion.Moved ? 1 : 0);
+                            swings[entity] = swing;
+                        }
                     }
                     continue;
                 }

@@ -19,6 +19,8 @@ namespace Systems
             bool configured = SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var config);
             var zombies = SystemAPI.GetComponentLookup<ZombieTag>(true);
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
+            var inputs = SystemAPI.GetComponentLookup<CharacterInput>();
+            SystemAPI.TryGetSingleton<LocalPlayer>(out var player);
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
             var probe = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics)
                 ? new MovementObstacleProbe(physics.CollisionWorld) : MovementObstacleProbe.Disabled;
@@ -31,11 +33,42 @@ namespace Systems
                 ref var swing = ref melee.ValueRW;
                 swing.Cooldown = math.max(0f, swing.Cooldown - dt);
                 swing.Moving = 0;
-                if (swing.FinishBeforeAI || CharacterControl.Owned(controls, entity))
+                bool owned = CharacterControl.Owned(controls, entity);
+                if (swing.FinishBeforeAI || owned)
                 {
-                    if (swing.Phase == MeleePhase.Finished ||
-                        (swing.Phase != MeleePhase.Ready && body.ValueRO.State != BodyState.Standing))
+                    bool requested = owned && controls[entity].PlayerId == player.PlayerId &&
+                        inputs.HasComponent(entity) && inputs[entity].AttackRequested;
+                    float3 direction = default;
+                    if (requested)
+                    {
+                        var input = inputs[entity];
+                        input.AttackRequested = false; // Busy and cooldown presses expire on this tick.
+                        direction = input.AttackDirection;
+                        direction.y = 0;
+                        inputs[entity] = input;
+                    }
+                    bool able = configured && body.ValueRO.State == BodyState.Standing &&
+                        status.ValueRO.Value != CitizenState.Dead;
+                    if (swing.Phase == MeleePhase.Finished || (!able && swing.Phase != MeleePhase.Ready))
                         swing.EndSwing(config.Cooldown);
+                    else if (swing.Phase == MeleePhase.Turning)
+                    {
+                        const float aligned = .9999f;
+                        if (math.dot(math.forward(transform.ValueRO.Rotation), swing.ManualDirection) >= aligned)
+                            swing.Phase = MeleePhase.Starting;
+                    }
+                    else if (able && requested && swing.Phase == MeleePhase.Ready &&
+                             swing.Cooldown <= 0f && math.lengthsq(direction) > math.EPSILON &&
+                             SystemAPI.HasComponent<CitizenHealth>(entity) &&
+                             SystemAPI.GetComponent<CitizenHealth>(entity).Current > 0f)
+                    {
+                        swing = new CitizenMelee
+                        {
+                            Phase = MeleePhase.Turning,
+                            ManualDirection = math.normalize(direction),
+                            FinishBeforeAI = true
+                        };
+                    }
                     continue;
                 }
                 Entity victim = decision.ValueRO.Target;
@@ -66,16 +99,20 @@ namespace Systems
         }
 
         internal static bool CanStrike(in LocalTransform source, float3 target, float range,
+            in MovementObstacleProbe probe) =>
+            CanStrike(source.Position, math.forward(source.Rotation), target, range, probe);
+
+        internal static bool CanStrike(float3 origin, float3 facing, float3 target, float range,
             in MovementObstacleProbe probe)
         {
             const float facingThreshold = 0.95f;
-            float3 offset = target - source.Position;
+            float3 offset = target - origin;
             float distance = math.length(offset.xz);
             if (math.lengthsq(offset) > range * range || distance < math.EPSILON)
                 return false;
             float2 direction = offset.xz / distance;
-            return math.dot(math.forward(source.Rotation).xz, direction) >= facingThreshold &&
-                   !probe.TryProbe(source.Position, direction, distance, out _, out _);
+            return math.dot(facing.xz, direction) >= facingThreshold &&
+                   !probe.TryProbe(origin, direction, distance, out _, out _);
         }
     }
 }

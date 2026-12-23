@@ -425,7 +425,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StrategyCameraController
   moveSpeed: 15
   boostMultiplier: 2.5
-  rotationSpeed: 90
+  rotationSpeed: 150
   cameraPitch: 55
   initialYaw: 0
   initialDistance: 25

@@ -94,13 +94,17 @@ namespace Visuals.Managers
                         visualState = CitizenState.Panic; // Existing SlowRun clip, visual only.
                 }
                 var locomotion = CitizenAnimationState.None;
-                if (!fighting && entityManager.HasComponent<CharacterInput>(entity))
+                UnityEngine.Vector2 direction = default;
+                if (bodyState.State == BodyState.Standing && state.Value != CitizenState.Dead &&
+                    entityManager.HasComponent<CharacterMotion>(entity))
                 {
-                    var command = entityManager.GetComponentData<CharacterInput>(entity);
-                    locomotion = !command.Moved ? CitizenAnimationState.Idle :
-                        command.Sprint ? CitizenAnimationState.SlowRun : CitizenAnimationState.Walking;
+                    var motion = entityManager.GetComponentData<CharacterMotion>(entity);
+                    if (motion.Combat) direction = motion.LocalDirection;
+                    if (!fighting)
+                        locomotion = !motion.Moved ? CitizenAnimationState.Idle :
+                            motion.Running ? CitizenAnimationState.SlowRun : CitizenAnimationState.Walking;
                 }
-                _citizenVisualUpdater.Update(visual, visualState, bodyState, showTerrified, locomotion);
+                _citizenVisualUpdater.Update(visual, visualState, bodyState, showTerrified, locomotion, direction);
             }
 
             _knockdownReporter.Update(

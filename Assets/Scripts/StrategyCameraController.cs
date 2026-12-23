@@ -46,7 +46,7 @@ public sealed class StrategyCameraController : MonoBehaviour
     private CursorLockMode _cursorLock;
     private float _strategyNearClip;
     private const float OrbitNearClip = .1f;
-    private InputAction _walk, _look, _sprint;
+    private InputAction _walk, _look, _sprint, _attack;
     private InputActionMap _cameraMap;
     private InputActionMap _playerMap;
     private InputAction _move, _rotate, _zoom, _boost;
@@ -64,6 +64,7 @@ public sealed class StrategyCameraController : MonoBehaviour
         _walk = _playerMap?.FindAction("Move", true);
         _look = _playerMap?.FindAction("Look", true);
         _sprint = _playerMap?.FindAction("Sprint", true);
+        _attack = _playerMap?.FindAction("Attack", true);
         _move = _cameraMap?.FindAction("Move");
         _rotate = _cameraMap?.FindAction("Rotate");
         _zoom = _cameraMap?.FindAction("Zoom");
@@ -189,6 +190,11 @@ public sealed class StrategyCameraController : MonoBehaviour
         input.Direction = thirdPerson.Direction(_walk.ReadValue<Vector2>(), _look.ReadValue<Vector2>(),
             WheelTicks(Mouse.current?.scroll.y.ReadValue() ?? 0f));
         input.Sprint = _sprint.IsPressed() || Keyboard.current?.rightShiftKey.isPressed == true;
+        input.AttackRequested = _attack.WasPressedThisFrame() || _attack.IsPressed();
+        // Use the horizontal heading displayed at the instant of the click.
+        input.AttackDirection = input.AttackRequested
+            ? Quaternion.Euler(0f, _camera.transform.eulerAngles.y, 0f) * Vector3.forward
+            : Vector3.zero;
         _world.EntityManager.SetComponentData(_subject, input);
     }
 

@@ -89,6 +89,7 @@ namespace Systems
                 {
                     LocalCharacter = e;
                     EntityManager.AddComponentData(e, default(CharacterInput));
+                    EntityManager.AddComponentData(e, default(CharacterMotion));
                 }
             }
         }
@@ -97,6 +98,8 @@ namespace Systems
         {
             if (EntityManager.HasComponent<CharacterInput>(LocalCharacter))
                 EntityManager.RemoveComponent<CharacterInput>(LocalCharacter);
+            if (EntityManager.HasComponent<CharacterMotion>(LocalCharacter))
+                EntityManager.RemoveComponent<CharacterMotion>(LocalCharacter);
             LocalCharacter = Entity.Null;
         }
 

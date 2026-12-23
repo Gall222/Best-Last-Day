@@ -1,4 +1,5 @@
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace Components
 {
@@ -10,7 +11,7 @@ namespace Components
         public float KnockdownChance;
     }
 
-    public enum MeleePhase : byte { Ready, Starting, Playing, Finished }
+    public enum MeleePhase : byte { Ready, Starting, Playing, Finished, Turning }
 
     public struct CitizenMelee : IComponentData
     {
@@ -21,6 +22,8 @@ namespace Components
         public byte HitPending;
         public byte HitConsumed;
         public bool FinishBeforeAI;
+        public float3 ManualDirection;
+        public readonly bool Manual => math.lengthsq(ManualDirection) > 0f;
         public Entity KnockdownVictim;
 
         public void EndSwing(float cooldown)

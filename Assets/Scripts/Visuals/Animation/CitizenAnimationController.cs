@@ -21,7 +21,8 @@ namespace Visuals.Animation
             CitizenState citizenState,
             BodyState bodyState,
             LyingPose lyingPose,
-            bool showTerrified, CitizenAnimationState locomotion = CitizenAnimationState.None)
+            bool showTerrified, CitizenAnimationState locomotion = CitizenAnimationState.None,
+            UnityEngine.Vector2 direction = default)
         {
             if (visual == null || visual.Animator == null)
                 return;
@@ -37,7 +38,7 @@ namespace Visuals.Animation
             if (bodyState == BodyState.Standing && citizenState == CitizenState.Idle &&
                 locomotion != CitizenAnimationState.None)
                 animationState = locomotion;
-            _animatorDriver.Play(visual, animationState);
+            _animatorDriver.Play(visual, animationState, direction);
         }
         
         public bool IsAnimationFinished(

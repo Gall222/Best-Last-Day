@@ -10,16 +10,20 @@ namespace Systems.Navigation
         private const float AvoidanceStrength = 1.5f;
 
         public static bool MoveDirect(ref LocalTransform transform, in CitizenMovement movement,
-            in CharacterInput input, float3 crowd, float dt, in MovementObstacleProbe probe)
+            in CharacterInput input, float3 crowd, float dt, in MovementObstacleProbe probe,
+            bool keepFacing = false)
         {
             float3 desired = math.normalizesafe(input.Direction);
             if (dt <= 0f || math.lengthsq(desired) == 0f) return false;
             // Only lateral corrections. Neighbours cannot reverse the player's command.
             float3 lateral = crowd - desired * math.dot(crowd, desired);
             float3 direction = math.normalize(desired + lateral * AvoidanceStrength);
-            var facing = MovementSteering.Steer(transform.Rotation, direction,
-                math.max(0f, movement.RotationSpeed) * dt, 1f);
-            transform.Rotation = quaternion.LookRotationSafe(facing, math.up());
+            if (!keepFacing)
+            {
+                var facing = MovementSteering.Steer(transform.Rotation, direction,
+                    math.max(0f, movement.RotationSpeed) * dt, 1f);
+                transform.Rotation = quaternion.LookRotationSafe(facing, math.up());
+            }
 
             float3 start = transform.Position;
             float step = math.max(0f, input.Sprint ? movement.RunSpeed : movement.Speed) * dt;

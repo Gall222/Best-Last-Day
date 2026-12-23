@@ -7,6 +7,9 @@ namespace Visuals.Animation.Constants
         public static readonly int AnimState =
             Animator.StringToHash("AnimState");
 
+        public static readonly int MoveX = Animator.StringToHash("MoveX");
+        public static readonly int MoveY = Animator.StringToHash("MoveY");
+
         // Human animations
         public static readonly int Idle =
             Animator.StringToHash("Base Layer.idle");

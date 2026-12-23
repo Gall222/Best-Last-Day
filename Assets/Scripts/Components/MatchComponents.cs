@@ -26,7 +26,17 @@ namespace Components
     {
         public Unity.Mathematics.float3 Direction;
         public bool Sprint;
-        public bool Moved; // Result of the last simulated step, for presentation.
+        public bool AttackRequested;
+        public Unity.Mathematics.float3 AttackDirection;
+    }
+
+    // Direct movement result. The command remains unchanged when a strike caps speed.
+    public struct CharacterMotion : IComponentData
+    {
+        public Unity.Mathematics.float2 LocalDirection;
+        public bool Running;
+        public bool Combat;
+        public readonly bool Moved => Unity.Mathematics.math.lengthsq(LocalDirection) > 0f;
     }
 
     public struct CharacterControl : IComponentData

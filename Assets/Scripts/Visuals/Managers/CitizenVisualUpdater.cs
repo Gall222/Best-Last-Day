@@ -18,14 +18,15 @@ namespace Visuals.Managers
             CitizenVisualInstance visual,
             CitizenState state,
             KnockdownTarget bodyState,
-            bool showTerrified, CitizenAnimationState locomotion = CitizenAnimationState.None)
+            bool showTerrified, CitizenAnimationState locomotion = CitizenAnimationState.None,
+            UnityEngine.Vector2 direction = default)
         {
             _animationController.UpdateAnimation(
                 visual,
                 state,
                 bodyState.State,
                 bodyState.LyingPose,
-                showTerrified, locomotion);
+                showTerrified, locomotion, direction);
         }
     }
 }

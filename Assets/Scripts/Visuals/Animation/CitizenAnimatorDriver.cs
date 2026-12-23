@@ -26,12 +26,40 @@ namespace Visuals.Animation
             _variantSettings = variantSettings;
         }
 
+        // Zero is the inactive sentinel. Ordinary locomotion uses the forward child.
+        private static void UpdateDirection(CitizenVisualInstance visual, Vector2 direction)
+        {
+            const float smoothingSeconds = 0.045f;
+            bool reset = visual.LastAnimationState == -1;
+            if (direction == Vector2.zero)
+            {
+                if (!reset && visual.BlendDirection == Vector2.zero) return;
+                visual.BlendDirection = Vector2.zero;
+                direction = Vector2.up;
+            }
+            else
+            {
+                if (!reset && visual.BlendDirection != Vector2.zero)
+                {
+                    float weight = 1f - Mathf.Exp(-Time.deltaTime / smoothingSeconds);
+                    direction = Vector2.Lerp(visual.BlendDirection, direction, weight);
+                }
+                visual.BlendDirection = direction;
+            }
+            visual.Animator.SetFloat(AnimatorStateHashes.MoveX, direction.x);
+            visual.Animator.SetFloat(AnimatorStateHashes.MoveY, direction.y);
+        }
+
         public void Play(
             CitizenVisualInstance visual,
-            CitizenAnimationState animationState)
+            CitizenAnimationState animationState,
+            Vector2 direction = default)
         {
             if (visual == null || visual.Animator == null)
                 return;
+
+            bool moving = animationState == CitizenAnimationState.Walking || animationState == CitizenAnimationState.SlowRun;
+            UpdateDirection(visual, moving ? direction : default);
 
             if (animationState == CitizenAnimationState.None)
             {
