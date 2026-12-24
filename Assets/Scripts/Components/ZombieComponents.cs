@@ -82,6 +82,11 @@ namespace Components
         public byte HitPending;
         public byte HitApplied;
         public Entity HitTarget;
+#if UNITY_EDITOR
+        public bool TraceHit;
+        public int HitVariant;
+        public float HitNormalizedTime;
+#endif
         public Entity KnockdownVictim;
         public Entity DamagedDoor; // Cleared on the next damage pass.
         public float HitDistanceSq;

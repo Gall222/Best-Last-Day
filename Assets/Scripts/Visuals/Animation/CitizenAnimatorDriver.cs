@@ -28,6 +28,10 @@ namespace Visuals.Animation
         }
 
         internal const int HumanHand = 1;
+        private const int ZombieHand = 100;
+#if UNITY_EDITOR
+        internal bool LogManualZombieHits => _variantSettings.logManualZombieHits;
+#endif
         private const int AttackLayer = 1;
         private static readonly int EmptyPath = Animator.StringToHash("UpperBodyAttack.Empty");
 
@@ -50,10 +54,16 @@ namespace Visuals.Animation
         }
 
         private readonly AnimationVariantSettings _variantSettings;
+        private readonly AnimationVariantSettings.Binding _human, _zombie;
 
         public CitizenAnimatorDriver(AnimationVariantSettings variantSettings)
         {
             _variantSettings = variantSettings;
+            if (!variantSettings) return;
+            if (variantSettings.humanHand?.Ready() == true) _human = variantSettings.humanHand;
+            if (variantSettings.zombieHand?.Ready() == true) _zombie = variantSettings.zombieHand;
+            if (_human == null || _zombie == null)
+                Debug.LogError("Проверьте наборы атак и выполните Tools → Combat → Synchronize Attack Animations.", variantSettings);
         }
 
         // Zero is the inactive sentinel. Ordinary locomotion uses the forward child.
@@ -206,11 +216,25 @@ namespace Visuals.Animation
                     animator.GetInteger(AnimatorStateHashes.UpperBodyAttack) != 0)
                     return AttackStartStatus.Waiting;
 
+                AttackAnimationProfile selected = null;
+                int variant = 0;
+                if (attackType == HumanHand || attackType == ZombieHand)
+                {
+                    var binding = attackType == HumanHand ? _human : _zombie;
+                    if (binding == null || !binding.TryPick(out selected, out variant))
+                        return AttackStartStatus.Unavailable;
+                    animator.SetFloat(AnimatorStateHashes.AttackVariant, variant);
+                }
+                visual.AttackProfile = selected;
+                visual.AttackVariant = variant;
                 visual.UpperBodyAttackHitReported = false;
                 visual.UpperBodyAttackFinishing = false;
                 visual.UpperBodyAttackType = attackType;
                 visual.UpperBodyAttackRequested = true;
-                SetRandomAttackVariant(animator, attackType);
+
+                visual.HitMode = AttackHitMode.NormalizedTime;
+                if (visual.AttackEvents)
+                    visual.AttackEvents.Begin(_variantSettings, attackType, variant, AttackLayer, expectedStateHash, selected);
                 animator.SetInteger(AnimatorStateHashes.UpperBodyAttack, attackType);
                 return AttackStartStatus.Waiting;
             }
@@ -252,16 +276,19 @@ namespace Visuals.Animation
                 (visual.Animator.IsInTransition(AttackLayer) ||
                  visual.Animator.GetCurrentAnimatorStateInfo(AttackLayer).shortNameHash != AnimatorStateHashes.UpperBodyAttackEmpty))
                 visual.Animator.Play(EmptyPath, AttackLayer, 0f);
+            if (visual.AttackEvents) visual.AttackEvents.Interrupt();
             ClearAttack(visual);
         }
 
         private void ClearAttack(CitizenVisualInstance visual)
         {
+            if (visual.AttackEvents) visual.AttackEvents.Close("завершение анимации");
             ResetUpperBodyAttack(visual);
             visual.UpperBodyAttackRequested = false;
             visual.UpperBodyAttackStarted = false;
             visual.UpperBodyAttackFinishing = false;
             visual.UpperBodyAttackHitReported = false;
+            visual.AttackProfile = null;
             visual.UpperBodyAttackType = 0;
         }
 
@@ -302,9 +329,11 @@ namespace Visuals.Animation
                 if (currentState.shortNameHash ==
                     AnimatorStateHashes.UpperBodyAttackEmpty)
                 {
+                    if (visual.AttackEvents) visual.AttackEvents.Close("завершение анимации");
                     visual.UpperBodyAttackFinishing = false;
                     visual.UpperBodyAttackStarted = false;
                     visual.UpperBodyAttackHitReported = false;
+                    visual.AttackProfile = null;
                     visual.UpperBodyAttackType = 0;
                     return true;
                 }
@@ -326,10 +355,15 @@ namespace Visuals.Animation
             return false;
         }
 
-        public bool IsUpperBodyAttackHitTime(CitizenVisualInstance visual)
+        public bool IsUpperBodyAttackHitTime(CitizenVisualInstance visual) =>
+            IsUpperBodyAttackHitTime(visual, out _, out _);
+
+        internal bool IsUpperBodyAttackHitTime(CitizenVisualInstance visual, out int variant, out float normalizedTime)
         {
+            variant = 0;
+            normalizedTime = 0f;
             if (visual == null || visual.Animator == null || !visual.UpperBodyAttackStarted ||
-                visual.UpperBodyAttackHitReported)
+                visual.HitMode != AttackHitMode.NormalizedTime || visual.UpperBodyAttackHitReported)
                 return false;
 
             Animator animator = visual.Animator;
@@ -341,13 +375,18 @@ namespace Visuals.Animation
             if (!IsAttackState(stateInfo, visual.UpperBodyAttackType))
                 return false;
 
-            float contact = 0.5f;
-            if (human)
+            normalizedTime = stateInfo.normalizedTime;
+            float contact;
+            if (human || visual.UpperBodyAttackType == ZombieHand)
             {
-                int variant = Mathf.Clamp(Mathf.RoundToInt(animator.GetFloat(AnimatorStateHashes.AttackVariant)), 0, 3);
-                contact = Mathf.Clamp01(_variantSettings.humanHandHitTimes[variant]);
+                if (!visual.AttackProfile) return false;
+                variant = visual.AttackVariant;
+                contact = visual.AttackProfile.normalizedHitTime;
             }
-            if (stateInfo.normalizedTime < contact)
+            else
+                contact = 0.5f; // Preserve the existing ZombieNeckBite timing.
+
+            if (normalizedTime < contact)
                 return false;
 
             visual.UpperBodyAttackHitReported = true;
@@ -367,32 +406,12 @@ namespace Visuals.Animation
             return attackType switch
             {
                 HumanHand => AnimatorStateHashes.HumanHandAttack,
-                100 => AnimatorStateHashes.ZombieHandAttack,
+                ZombieHand => AnimatorStateHashes.ZombieHandAttack,
                 101 => AnimatorStateHashes.ZombieNeckBite,
                 _ => 0
             };
         }
 
-        private void SetRandomAttackVariant(
-            Animator animator,
-            int attackType)
-        {
-            int variantCount = attackType switch
-            {
-                HumanHand => Mathf.Clamp(_variantSettings.humanHandAttackVariants, 1, 4),
-                100 => _variantSettings.zombieHandAttackVariants,
-                _ => 0
-            };
 
-            if (variantCount <= 0)
-                return;
-
-            int variant = Random.Range(0, variantCount);
-
-            animator.SetFloat(
-                AnimatorStateHashes.AttackVariant,
-                variant
-            );
-        }
     }
 }

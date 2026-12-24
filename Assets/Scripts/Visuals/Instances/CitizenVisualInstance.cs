@@ -13,7 +13,10 @@ namespace Visuals.Instances
         public SkinnedMeshRenderer SkinRenderer;
 
         public readonly List<SkinMaterialSlot> SkinSlots = new();
-        public ZombieAnimationEventReceiver ZombieAnimationEvents;
+        public AttackAnimationEventReceiver AttackEvents;
+        public global::Settings.AttackHitMode HitMode;
+        public global::Settings.AttackAnimationProfile AttackProfile;
+        public int AttackVariant;
         
         public bool UpperBodyAttackFinishing;
         public bool UpperBodyAttackStarted;

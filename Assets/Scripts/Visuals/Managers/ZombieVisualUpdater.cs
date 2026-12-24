@@ -121,7 +121,7 @@ namespace Visuals.Managers
                 }
 
                 if (attack.HitApplied == 0 &&
-                    _animationController.IsZombieAttackHitTime(visual))
+                    _animationController.IsZombieAttackHitTime(visual, ref attack))
                 {
                     attack.HitPending = 1;
                     attack.HitDistanceSq = float.MaxValue;

@@ -43,6 +43,33 @@ namespace Visuals.Managers
         private CitizenVisualFactory _visualFactory;
 
         private bool _initialized;
+        private readonly List<AttackAnimationEventReceiver> _attacks = new();
+#if UNITY_EDITOR
+        private enum TrajectoryView { Off, Controlled, HierarchySelection }
+        [SerializeField] private TrajectoryView attackTrajectories;
+        private AttackAnimationEventReceiver _preview;
+
+        private void OnDrawGizmos()
+        {
+            if (attackTrajectories != TrajectoryView.Off && _preview && _preview.isActiveAndEnabled)
+                _preview.DrawTrajectory();
+        }
+#endif
+
+        private void LateUpdate()
+        {
+            // Animator has evaluated the blended pose and dispatched this frame's events.
+            foreach (var receiver in _attacks)
+            {
+                if (!receiver) continue;
+                bool draw = false;
+#if UNITY_EDITOR
+                draw = receiver == _preview;
+#endif
+                receiver.CapturePose(draw);
+            }
+            _attacks.Clear();
+        }
 
         private void Start()
         {
@@ -108,6 +135,9 @@ namespace Visuals.Managers
             if (!_initialized || !_visualWorld.IsCreated)
                 return;
 
+#if UNITY_EDITOR
+            _preview = null;
+#endif
             UpdateVisuals();
         }
 
@@ -183,6 +213,20 @@ namespace Visuals.Managers
                 _entityManager,
                 entity,
                 visual);
+
+            var receiver = visual.AttackEvents;
+            if (receiver == null) return;
+            if (receiver.IsSampling) _attacks.Add(receiver);
+#if UNITY_EDITOR
+            if (attackTrajectories == TrajectoryView.Controlled &&
+                _entityManager.HasComponent<CharacterControl>(entity) &&
+                _entityManager.GetComponentData<CharacterControl>(entity).PlayerId != 0)
+                _preview = receiver;
+            else if (attackTrajectories == TrajectoryView.HierarchySelection &&
+                UnityEditor.Selection.activeTransform is UnityEngine.Transform selected &&
+                selected.IsChildOf(visual.Transform))
+                _preview = receiver;
+#endif
         }
 
         private static bool Visible(CitizenVisualInstance visual) =>
@@ -240,6 +284,7 @@ namespace Visuals.Managers
                 if (_activeEntities.Contains(pair.Key))
                     continue;
 
+                if (pair.Value.AttackEvents) pair.Value.AttackEvents.ResetBinding();
                 if (!pair.Value.IsExternal && pair.Value.GameObject != null)
                     Destroy(pair.Value.GameObject);
 
@@ -254,6 +299,7 @@ namespace Visuals.Managers
         {
             foreach (var visual in _visuals.Values)
             {
+                if (visual.AttackEvents) visual.AttackEvents.ResetBinding();
                 if (!visual.IsExternal && visual.GameObject != null)
                     Destroy(visual.GameObject);
             }
@@ -300,8 +346,8 @@ namespace Visuals.Managers
                 GameObject = gameObject,
                 Transform = gameObject.transform,
                 Animator = animator,
-                ZombieAnimationEvents =
-                    ZombieAnimationEventReceiver.GetOrAdd(animator),
+                AttackEvents =
+                    AttackAnimationEventReceiver.GetOrAdd(animator),
                 SkinRenderer = gameObject.GetComponentInChildren<SkinnedMeshRenderer>(true),
                 IsExternal = true
             };

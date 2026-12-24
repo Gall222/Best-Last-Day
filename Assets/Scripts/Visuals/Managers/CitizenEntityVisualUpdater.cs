@@ -48,6 +48,9 @@ namespace Visuals.Managers
 
             _transformController.UpdateTransform(visual, transform);
 
+            if ((state.Value == CitizenState.Dead || bodyState.State != BodyState.Standing) && visual.AttackEvents)
+                visual.AttackEvents.Interrupt();
+
             bool fighting = state.Value == CitizenState.Fighting && bodyState.State == BodyState.Standing;
             if (visual.UpperBodyAttackType != 0 &&
                 (state.Value == CitizenState.Dead ||

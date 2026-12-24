@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c8288cea7bc48a58c057418ebd1c219, type: 3}
+  m_Name: Hook_2
+  m_EditorClassIdentifier: Assembly-CSharp::Settings.AttackAnimationProfile
+  normalizedHitTime: 0.44
+  clip: {fileID: -203655887218126122, guid: 7139d72b49ddf4a4caa3f92cf6962fd0, type: 3}
+  windows:
+  - geometry: {fileID: 11400000, guid: 573df5bc41ec4eccb4d5f7b28db0b0c5, type: 2}
+    maxTargets: 1
+    hitGroup: 0

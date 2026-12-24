@@ -12,6 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4c8989c03ac54a9d94be3646e6691bab, type: 3}
   m_Name: AnimationVariant
   m_EditorClassIdentifier: Assembly-CSharp::Settings.AnimationVariantSettings
-  humanHandAttackVariants: 4
-  humanHandHitTimes: {x: 0.31, y: 0.34, z: 0.48, w: 0.44}
-  zombieHandAttackVariants: 2
+  humanHand:
+    set: {fileID: 11400000, guid: 2d046f5074a54e23a32973ff791884ab, type: 2}
+    motions:
+    - {fileID: -203655887218126122, guid: d8aa4dc30c9448a4facecb9c509f9834, type: 3}
+    - {fileID: -203655887218126122, guid: a4ce53d110ae3fd4d829d581d8a9b186, type: 3}
+    - {fileID: -203655887218126122, guid: 7139d72b49ddf4a4caa3f92cf6962fd0, type: 3}
+  zombieHand:
+    set: {fileID: 11400000, guid: 1e4073ed73b9408fbc61b2391f025c9d, type: 2}
+    motions:
+    - {fileID: -203655887218126122, guid: e054decd5a7b1a144a05a3a34a77b9af, type: 3}
+    - {fileID: -203655887218126122, guid: 993e71c03d364d342a75ab18bffefe6b, type: 3}
+  logAttackWindows: 1
+  logManualZombieHits: 0

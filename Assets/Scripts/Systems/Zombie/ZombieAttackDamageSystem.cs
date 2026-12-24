@@ -1,6 +1,9 @@
 ﻿
 using Components;
 using Unity.Burst;
+#if UNITY_EDITOR
+using Unity.Collections;
+#endif
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
@@ -64,12 +67,19 @@ namespace Systems.Zombie
                     if (attackData.State == ZombieAttackState.None)
                         attackData.ClearManual();
 
-                    if (!hasWorld || !teams.TryGetComponent(entity, out var team) || team.Value != Team.Infection ||
-                        SystemAPI.GetComponent<KnockdownTarget>(entity).State != BodyState.Standing ||
-                        SystemAPI.GetComponent<InfectedHealth>(entity).Current <= 0f)
+                    bool validTeam = teams.TryGetComponent(entity, out var team) && team.Value == Team.Infection;
+                    bool standing = SystemAPI.GetComponent<KnockdownTarget>(entity).State == BodyState.Standing;
+                    bool alive = SystemAPI.GetComponent<InfectedHealth>(entity).Current > 0f;
+                    if (!hasWorld || !validTeam || !standing || !alive)
+                    {
+#if UNITY_EDITOR
+                        if (attackData.TraceHit)
+                            LogRejected(entity, attackData, positions[entity].Position, facing, hasWorld, validTeam, standing);
+#endif
                         continue;
+                    }
 
-                    targetEntity = FindManualVictim(positions[entity].Position, facing, attackData.AttackRange,
+                    targetEntity = FindManualVictim(entity, attackData, positions[entity].Position, facing,
                         probe, positions, teams, stateLookup, healthLookup);
                     if (targetEntity == Entity.Null) continue;
                 }
@@ -118,27 +128,102 @@ namespace Systems.Zombie
             }
         }
 
-        private Entity FindManualVictim(float3 origin, float3 facing, float range, in MovementObstacleProbe probe,
+        private Entity FindManualVictim(Entity attacker, in ZombieAttack attack, float3 origin, float3 facing,
+            in MovementObstacleProbe probe,
             in ComponentLookup<LocalTransform> positions, in ComponentLookup<CharacterTeam> teams,
             in ComponentLookup<CitizenStateComponent> states, in ComponentLookup<CitizenHealth> health)
         {
             Entity victim = Entity.Null;
             float nearest = float.PositiveInfinity;
+            float range = attack.AttackRange;
+#if UNITY_EDITOR
+            Entity closest = Entity.Null;
+            float closestSq = float.PositiveInfinity;
+            float2 closestOffset = default;
+#endif
             using var candidates = _opponents.ToEntityArray(Unity.Collections.Allocator.Temp);
             foreach (var candidate in candidates)
             {
                 float2 offset = positions[candidate].Position.xz - origin.xz;
                 float distanceSq = math.lengthsq(offset);
-                if (distanceSq > range * range || distanceSq >= nearest ||
-                    teams[candidate].Value != Team.Survivors || health[candidate].Current <= 0f ||
-                    states[candidate].Value == CitizenState.Dead ||
-                    !MeleeGeometry.ClearSector(origin, facing, offset, probe))
+                bool eligibleDistance = distanceSq <= range * range && distanceSq < nearest;
+#if UNITY_EDITOR
+                if (!eligibleDistance && (!attack.TraceHit || distanceSq >= closestSq)) continue;
+#else
+                if (!eligibleDistance) continue;
+#endif
+                if (teams[candidate].Value != Team.Survivors || health[candidate].Current <= 0f ||
+                    states[candidate].Value == CitizenState.Dead)
+                    continue;
+#if UNITY_EDITOR
+                if (attack.TraceHit && distanceSq < closestSq)
+                {
+                    closest = candidate;
+                    closestSq = distanceSq;
+                    closestOffset = offset;
+                }
+#endif
+                if (!eligibleDistance || !MeleeGeometry.ClearSector(origin, facing, offset, probe))
                     continue;
 
                 nearest = distanceSq;
                 victim = candidate;
             }
+#if UNITY_EDITOR
+            if (attack.TraceHit)
+                LogSelection(attacker, attack, origin, facing, closest, closestOffset, victim);
+#endif
             return victim;
         }
+
+#if UNITY_EDITOR
+        private static FixedString512Bytes TraceHeader(Entity entity, in ZombieAttack attack, float3 origin, float3 facing) =>
+            $"[Zombie hit] Entity={entity.Index}:{entity.Version} AttackVariant={attack.HitVariant} normalizedTime={attack.HitNormalizedTime} position={origin} direction={facing} range={attack.AttackRange}";
+
+        private static void LogRejected(Entity entity, in ZombieAttack attack, float3 origin, float3 facing,
+            bool hasWorld, bool validTeam, bool standing)
+        {
+            FixedString64Bytes reason;
+            if (!hasWorld) reason = "нет PhysicsWorld";
+            else if (!validTeam) reason = "неверная команда";
+            else if (!standing) reason = "атакующий не стоит";
+            else reason = "атакующий погиб";
+            var header = TraceHeader(entity, attack, origin, facing);
+            UnityEngine.Debug.Log($"{header} — {reason}, цель и препятствия не проверялись");
+        }
+
+        private static void LogSelection(Entity entity, in ZombieAttack attack, float3 origin, float3 facing,
+            Entity closest, float2 offset, Entity victim)
+        {
+            var header = TraceHeader(entity, attack, origin, facing);
+            if (closest == Entity.Null)
+            {
+                UnityEngine.Debug.Log($"{header} — промах, нет живых противников на улице, препятствия не проверялись");
+                return;
+            }
+
+            float distance = math.length(offset);
+            float dot = distance < math.EPSILON ? 0f : math.dot(facing.xz, offset / distance);
+            FixedString64Bytes angle;
+            if (distance < math.EPSILON) angle = "—";
+            else angle = $"{math.degrees(math.acos(math.clamp(dot, -1f, 1f)))}°";
+
+            // The first nearest candidate wins ties. If eligible but rejected, its cast was blocked.
+            FixedString128Bytes check;
+            if (math.lengthsq(offset) > attack.AttackRange * attack.AttackRange)
+                check = "вне дальности, препятствия не проверялись";
+            else if (distance < math.EPSILON)
+                check = "совпадают позиции, препятствия не проверялись";
+            else if (dot < MeleeGeometry.FacingThreshold)
+                check = "вне сектора, препятствия не проверялись";
+            else if (closest == victim) check = "путь свободен";
+            else check = "мешает препятствие";
+
+            FixedString128Bytes result;
+            if (victim == Entity.Null) result = "промах";
+            else result = $"попадание по {victim.Index}:{victim.Version}, путь свободен";
+            UnityEngine.Debug.Log($"{header} closest={closest.Index}:{closest.Version} distance={distance} м angle={angle} ({check}) — {result}");
+        }
+#endif
     }
 }

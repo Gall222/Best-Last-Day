@@ -51,7 +51,7 @@ namespace Visuals.Factory
             Animator animator =
                 gameObject.GetComponentInChildren<Animator>(true);
 
-            ZombieAnimationEventReceiver animationEvents = null;
+            AttackAnimationEventReceiver animationEvents = null;
 
             if (animator == null)
             {
@@ -65,7 +65,7 @@ namespace Visuals.Factory
                 animator.speed = Random.Range(0.9f, 1.0f);
 
                 animationEvents =
-                    ZombieAnimationEventReceiver.GetOrAdd(animator);
+                    AttackAnimationEventReceiver.GetOrAdd(animator);
             }
 
             return new CitizenVisualInstance
@@ -73,7 +73,7 @@ namespace Visuals.Factory
                 GameObject = gameObject,
                 Transform = gameObject.transform,
                 Animator = animator,
-                ZombieAnimationEvents = animationEvents,
+                AttackEvents = animationEvents,
                 SkinRenderer =
                     gameObject.GetComponentInChildren<SkinnedMeshRenderer>(true)
             };

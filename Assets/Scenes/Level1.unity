@@ -454,7 +454,7 @@ MonoBehaviour:
     obstacleRadius: 0.25
     transitionDuration: 0.55
     aimDistance: 2.5
-    shoulderOffset: 0.65
+    shoulderOffset: 0.14
     aimFocusHeight: 3
     aimTransitionDuration: 0.2
     aimSensitivityMultiplier: 0.75
@@ -966,6 +966,7 @@ MonoBehaviour:
   settings: {fileID: 11400000, guid: 78cc0890d4d36f54ea4f260fef406b5f, type: 2}
   animationVariantSettings: {fileID: 11400000, guid: b7c352ea080f9aa46a5b71bbc5c2f97b, type: 2}
   visualsRoot: {fileID: 945632915}
+  attackTrajectories: 1
 --- !u!4 &1582347847
 Transform:
   m_ObjectHideFlags: 0

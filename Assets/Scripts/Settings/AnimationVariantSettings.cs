@@ -1,17 +1,53 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace Settings
 {
-    [CreateAssetMenu(
-        fileName = "AnimationVariantSettings",
-        menuName = "Game/Settings/Animation Variants"
-    )]
+    [CreateAssetMenu(fileName = "AnimationVariantSettings", menuName = "Game/Settings/Animation Variants")]
     public class AnimationVariantSettings : ScriptableObject
     {
-        [Header("Attack Variants")]
-        [Range(1, 4)] public int humanHandAttackVariants = 4;
-        [Tooltip("Normalized contact time for HumanHandAttack thresholds 0, 1, 2 and 3.")]
-        public Vector4 humanHandHitTimes = new Vector4(0.5f, 0.5f, 0.5f, 0.5f);
-        [Min(1)] public int zombieHandAttackVariants = 2;
+        [System.Serializable]
+        public sealed class Binding
+        {
+            public AttackAnimationSet set;
+            // Generated in the same order as the Blend Tree children. Never edit by hand.
+            [HideInInspector] public AnimationClip[] motions;
+
+            public bool Matches(AnimationClip[] clips)
+            {
+                if (motions == null || motions.Length != clips.Length) return false;
+                for (int i = 0; i < clips.Length; i++)
+                    if (motions[i] != clips[i]) return false;
+                return true;
+            }
+
+            public bool Ready()
+            {
+                if (!set || !set.ValidateSet(out _) || motions == null || set.profiles.Count != motions.Length)
+                    return false;
+                for (int i = 0; i < motions.Length; i++)
+                    if (set.profiles[i].clip != motions[i]) return false;
+                return true;
+            }
+
+            public bool TryPick(out AttackAnimationProfile profile, out int variant)
+            {
+                profile = null;
+                variant = -1;
+                if (!set || set.profiles == null || motions == null || motions.Length == 0 ||
+                    set.profiles.Count != motions.Length) return false;
+                variant = Random.Range(0, motions.Length);
+                profile = set.profiles[variant];
+                return profile && profile.IsValid && profile.clip == motions[variant];
+            }
+        }
+
+        public Binding humanHand = new();
+        public Binding zombieHand = new();
+        [Header("Attack Windows")]
+        public bool logAttackWindows;
+#if UNITY_EDITOR
+        [Tooltip("Одна запись в Console на момент попадания ручной атаки зомби, включая промахи.")]
+        public bool logManualZombieHits;
+#endif
     }
 }

@@ -154,9 +154,19 @@ namespace Visuals.Animation
             return _animatorDriver.UpdateUpperBodyAttack(visual);
         }
         
-        public bool IsZombieAttackHitTime(CitizenVisualInstance visual)
+        public bool IsZombieAttackHitTime(CitizenVisualInstance visual, ref ZombieAttack attack)
         {
-            return _animatorDriver.IsUpperBodyAttackHitTime(visual);
+            if (!_animatorDriver.IsUpperBodyAttackHitTime(visual, out int variant, out float time))
+                return false;
+#if UNITY_EDITOR
+            attack.TraceHit = attack.Manual && _animatorDriver.LogManualZombieHits;
+            if (attack.TraceHit)
+            {
+                attack.HitVariant = variant;
+                attack.HitNormalizedTime = time;
+            }
+#endif
+            return true;
         }
     }
 }
