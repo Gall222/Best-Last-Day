@@ -3,7 +3,6 @@ using Components;
 using Unity.Burst;
 using Unity.Entities;
 using Unity.Mathematics;
-using Unity.Transforms;
 
 namespace Systems.Zombie
 {
@@ -17,9 +16,6 @@ namespace Systems.Zombie
         public void OnUpdate(ref SystemState state)
         {
             bool hasWorld = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics);
-            var probe = hasWorld
-                ? new Movement.MovementObstacleProbe(physics.CollisionWorld)
-                : Movement.MovementObstacleProbe.Disabled;
 
             var healthLookup =
                 SystemAPI.GetComponentLookup<CitizenHealth>();
@@ -40,20 +36,18 @@ namespace Systems.Zombie
                     continue;
 
                 Entity targetEntity = attackData.HitTarget;
-                float hitDistanceSq = attackData.HitDistanceSq;
 
                 attackData.HitPending = 0;
                 attackData.HitApplied = 1;
                 attackData.HitTarget = Entity.Null;
-                attackData.HitDistanceSq = 0f;
 
                 bool manual = attackData.Manual;
                 ulong sequence = attackData.WindowSequence;
-                if (manual)
+                if (!attackData.DoorStrike)
                 {
                     // Contact geometry and obstacles were evaluated on the synchronized pose pair.
                     // Revalidate both participants here without re-testing range on a later frame.
-                    bool locked = attackData.ManualDirectionLocked;
+                    bool locked = !manual || attackData.ManualDirectionLocked;
                     bool finished = attackData.State == ZombieAttackState.None;
                     if (finished) attackData.ClearManual();
                     if (sequence == 0 || !locked || (!finished && attackData.AttackType != 100) ||
@@ -68,10 +62,10 @@ namespace Systems.Zombie
                         !stateLookup.TryGetComponent(targetEntity, out var status) || status.Value == CitizenState.Dead)
                         continue;
                 }
-                else if (doors.TryGetComponent(targetEntity, out var door))
+                else
                 {
                     // Movement is suspended until this hit is consumed, including the animation's last frame.
-                    if (!hasWorld || door.State != DoorState.Closed || attackData.Damage <= 0f ||
+                    if (!hasWorld || !doors.TryGetComponent(targetEntity, out var door) || door.State != DoorState.Closed || attackData.Damage <= 0f ||
                         !SystemAPI.HasComponent<BuildingEntrance>(targetEntity) ||
                         SystemAPI.GetComponent<KnockdownTarget>(entity).State != BodyState.Standing)
                         continue;
@@ -89,15 +83,6 @@ namespace Systems.Zombie
                     attackData.DamagedDoor = targetEntity;
                     continue;
                 }
-
-                else if (targetEntity == Entity.Null || SystemAPI.HasComponent<InsideBuilding>(targetEntity) ||
-                         !healthLookup.HasComponent(targetEntity) ||
-                         !stateLookup.HasComponent(targetEntity) ||
-                         stateLookup[targetEntity].Value == CitizenState.Dead ||
-                         hitDistanceSq > attackData.AttackRange * attackData.AttackRange ||
-                         probe.TryProbe(attackData.HitOrigin, math.normalizesafe(attackData.HitOffset),
-                             math.sqrt(hitDistanceSq), out _, out _))
-                    continue;
 
                 CitizenHealth health = healthLookup[targetEntity];
 

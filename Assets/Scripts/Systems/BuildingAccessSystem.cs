@@ -158,9 +158,7 @@ namespace Systems
                 attack.AttackType = 0;
                 attack.HitPending = attack.HitApplied = 0;
                 attack.HitTarget = attack.KnockdownVictim = attack.DamagedDoor = Entity.Null;
-                attack.HitDistanceSq = 0;
-                attack.HitOffset = default;
-                attack.HitOrigin = default;
+                attack.DoorStrike = false;
                 commands.SetComponent(entity, attack);
                 commands.SetComponent(entity, default(InfectedTarget));
                 commands.SetBuffer<InfectedTargetExclusion>(entity);

@@ -109,7 +109,7 @@ namespace Systems
             if (em.HasComponent<MovementProgress>(e)) em.SetComponentData(e, default(MovementProgress));
             if (em.HasComponent<InfectedTarget>(e))
             {
-                // HitTarget remains locked in ZombieAttack until animation and damage finish.
+                // Preserve the AI intention for perception. The active swing keeps its own contact state.
                 var target = default(InfectedTarget);
                 if (em.HasComponent<ZombieAttack>(e) &&
                     em.GetComponentData<ZombieAttack>(e).State != ZombieAttackState.None)

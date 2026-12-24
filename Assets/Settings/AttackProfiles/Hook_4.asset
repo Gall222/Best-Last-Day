@@ -12,7 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c8288cea7bc48a58c057418ebd1c219, type: 3}
   m_Name: Hook_4
   m_EditorClassIdentifier: Assembly-CSharp::Settings.AttackAnimationProfile
-  normalizedHitTime: 0.48
   clip: {fileID: -203655887218126122, guid: a4ce53d110ae3fd4d829d581d8a9b186, type: 3}
   windows:
   - geometry: {fileID: 11400000, guid: 075867e50ae84a429f45f4014710721e, type: 2}

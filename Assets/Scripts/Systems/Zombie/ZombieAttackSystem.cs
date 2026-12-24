@@ -1,4 +1,4 @@
-﻿using Components;
+using Components;
 using Unity.Burst;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -83,7 +83,7 @@ namespace Systems.Zombie
                     if (hasWorld && SystemAPI.GetComponent<Door>(entrance).State == DoorState.Closed &&
                         EntranceAccess.CanStrike(physics.CollisionWorld, SystemAPI.GetComponent<BuildingEntrance>(entrance),
                             transform.ValueRO.Position, math.forward(transform.ValueRO.Rotation), attackData.AttackRange))
-                        StartSwing(ref attackData, entrance);
+                        StartSwing(ref attackData, entrance, door: true);
                     continue;
                 }
 
@@ -155,11 +155,12 @@ namespace Systems.Zombie
                 attack.State = ZombieAttackState.None;
         }
 
-        private static void StartSwing(ref ZombieAttack attackData, Entity recipient)
+        private static void StartSwing(ref ZombieAttack attackData, Entity recipient, bool door = false)
         {
             attackData.HitApplied = 0;
             attackData.HitTarget = recipient;
-            attackData.HitDistanceSq = 0f;
+            attackData.DoorStrike = door;
+            attackData.WindowSequence = 0;
             attackData.State = ZombieAttackState.Starting;
             attackData.AttackType = 100;
         }

@@ -192,7 +192,7 @@ namespace Visuals.Animation
 
         public AttackStartStatus UpdateUpperBodyAttackStart(
             CitizenVisualInstance visual,
-            int attackType, bool manualZombie = false)
+            int attackType, bool doorStrike = false)
         {
             if (visual == null || visual.Animator == null)
                 return AttackStartStatus.Unavailable;
@@ -223,14 +223,13 @@ namespace Visuals.Animation
                     animator.SetFloat(AnimatorStateHashes.AttackVariant, variant);
                 }
                 visual.AttackProfile = selected;
-                visual.AttackVariant = variant;
                 visual.UpperBodyAttackHitReported = false;
                 visual.UpperBodyAttackFinishing = false;
                 visual.UpperBodyAttackType = attackType;
                 visual.UpperBodyAttackRequested = true;
 
-                visual.HitMode = manualZombie && attackType == ZombieHand
-                    ? AttackHitMode.HitWindows : AttackHitMode.NormalizedTime;
+                visual.HitMode = doorStrike && attackType == ZombieHand
+                    ? AttackHitMode.Door : AttackHitMode.HitWindows;
                 if (visual.AttackEvents)
                     visual.AttackEvents.Begin(_variantSettings, attackType, variant, AttackLayer, expectedStateHash, selected);
                 animator.SetInteger(AnimatorStateHashes.UpperBodyAttack, attackType);
@@ -353,42 +352,17 @@ namespace Visuals.Animation
             return false;
         }
 
-        public bool IsUpperBodyAttackHitTime(CitizenVisualInstance visual) =>
-            IsUpperBodyAttackHitTime(visual, out _, out _);
-
-        internal bool IsUpperBodyAttackHitTime(CitizenVisualInstance visual, out int variant, out float normalizedTime)
+        public bool IsDoorHitTime(CitizenVisualInstance visual)
         {
-            variant = 0;
-            normalizedTime = 0f;
-            if (visual == null || visual.Animator == null || !visual.UpperBodyAttackStarted ||
-                visual.HitMode != AttackHitMode.NormalizedTime || visual.UpperBodyAttackHitReported)
+            if (visual == null || !visual.Animator || !visual.UpperBodyAttackStarted ||
+                visual.HitMode != AttackHitMode.Door || visual.UpperBodyAttackHitReported ||
+                visual.UpperBodyAttackType != ZombieHand || !visual.AttackProfile ||
+                visual.Animator.IsInTransition(AttackLayer)) return false;
+
+            var state = visual.Animator.GetCurrentAnimatorStateInfo(AttackLayer);
+            if (!IsAttackState(state, ZombieHand) || state.normalizedTime < visual.AttackProfile.doorHitTime)
                 return false;
-
-            Animator animator = visual.Animator;
-            bool human = visual.UpperBodyAttackType == HumanHand;
-            if (!human && animator.IsInTransition(AttackLayer))
-                return false;
-
-            AnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(AttackLayer);
-            if (!IsAttackState(stateInfo, visual.UpperBodyAttackType))
-                return false;
-
-            normalizedTime = stateInfo.normalizedTime;
-            float contact;
-            if (human || visual.UpperBodyAttackType == ZombieHand)
-            {
-                if (!visual.AttackProfile) return false;
-                variant = visual.AttackVariant;
-                contact = visual.AttackProfile.normalizedHitTime;
-            }
-            else
-                contact = 0.5f; // Preserve the existing ZombieNeckBite timing.
-
-            if (normalizedTime < contact)
-                return false;
-
             visual.UpperBodyAttackHitReported = true;
-
             return true;
         }
 

@@ -74,7 +74,6 @@ namespace Visuals.Managers
                     attack.HitPending = 0;
                     attack.HitApplied = 0;
                     attack.HitTarget = Entity.Null;
-                    attack.HitDistanceSq = 0f;
                     attack.CooldownRemaining = attack.AttackCooldown;
 
                     entityManager.SetComponentData(entity, attack);
@@ -87,13 +86,13 @@ namespace Visuals.Managers
             {
                 var startStatus = _animationController.UpdateZombieAttackStart(
                     visual,
-                    attack.AttackType, attack.Manual);
+                    attack.AttackType, attack.DoorStrike);
 
                 if (startStatus == CitizenAnimatorDriver.AttackStartStatus.Waiting)
                 {
-                    if (attack.Manual && !attack.ManualDirectionLocked && visual.UpperBodyAttackRequested)
+                    if (!attack.DoorStrike && attack.WindowSequence == 0 && visual.UpperBodyAttackRequested)
                     {
-                        attack.ManualDirectionLocked = true;
+                        if (attack.Manual) attack.ManualDirectionLocked = true;
                         attack.WindowSequence = visual.AttackEvents ? visual.AttackEvents.AttackSequence : 0;
                         entityManager.SetComponentData(entity, attack);
                     }
@@ -121,22 +120,8 @@ namespace Visuals.Managers
                     return;
                 }
 
-                if (!attack.Manual && attack.HitApplied == 0 &&
-                    _animationController.IsZombieAttackHitTime(visual))
-                {
+                if (attack.DoorStrike && attack.HitApplied == 0 && _animationController.IsDoorHitTime(visual))
                     attack.HitPending = 1;
-                    attack.HitDistanceSq = float.MaxValue;
-                    var targetEntity = attack.HitTarget;
-                    if (!attack.Manual && entityManager.Exists(targetEntity) &&
-                        !entityManager.HasComponent<InsideBuilding>(targetEntity) &&
-                        entityManager.HasComponent<LocalTransform>(targetEntity))
-                    {
-                        attack.HitOrigin = entityManager.GetComponentData<LocalTransform>(entity).Position;
-                        var destination = entityManager.GetComponentData<LocalTransform>(targetEntity).Position;
-                        attack.HitOffset = destination.xz - attack.HitOrigin.xz;
-                        attack.HitDistanceSq = math.lengthsq(attack.HitOffset);
-                    }
-                }
 
                 if (!_animationController.UpdateZombieAttack(visual))
                 {
@@ -152,7 +137,6 @@ namespace Visuals.Managers
                 {
                     attack.ClearManual();
                     attack.HitTarget = Entity.Null;
-                    attack.HitDistanceSq = 0f;
                 }
                 attack.HitApplied = 0;
                 attack.CooldownRemaining = attack.AttackCooldown;
@@ -182,7 +166,7 @@ namespace Visuals.Managers
             CitizenVisualInstance visual)
         {
             _animationController.CancelUpperBodyAttack(visual);
-            if (attack.Manual) attack.HitPending = 0;
+            if (!attack.DoorStrike) attack.HitPending = 0;
             attack.State = ZombieAttackState.None;
             attack.AttackType = 0;
             attack.CooldownRemaining = attack.AttackCooldown;
@@ -190,7 +174,6 @@ namespace Visuals.Managers
             {
                 attack.ClearManual();
                 attack.HitTarget = Entity.Null;
-                attack.HitDistanceSq = 0f;
             }
             entityManager.SetComponentData(entity, attack);
         }

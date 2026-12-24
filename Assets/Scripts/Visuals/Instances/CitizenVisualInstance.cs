@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 using Visuals.Animation;
@@ -16,7 +16,6 @@ namespace Visuals.Instances
         public AttackAnimationEventReceiver AttackEvents;
         public global::Settings.AttackHitMode HitMode;
         public global::Settings.AttackAnimationProfile AttackProfile;
-        public int AttackVariant;
         
         public bool UpperBodyAttackFinishing;
         public bool UpperBodyAttackStarted;

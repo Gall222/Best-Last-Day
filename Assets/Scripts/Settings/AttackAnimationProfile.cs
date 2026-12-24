@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Settings
 {
-    public enum AttackHitMode : byte { NormalizedTime, HitWindows }
+    public enum AttackHitMode : byte { Door, HitWindows }
 
     [CreateAssetMenu(menuName = "Game/Combat/Attack Animation", fileName = "AttackAnimation")]
     public sealed class AttackAnimationProfile : ScriptableObject
@@ -17,8 +17,8 @@ namespace Settings
             [Min(0)] public int hitGroup;
         }
 
-        [Tooltip("Временный порог NormalizedTime до перехода на окна контакта.")]
-        [Range(0, 1)] public float normalizedHitTime = 0.5f;
+        [Tooltip("Только для атаки зомби по двери. Удары по персонажам используют события окон.")]
+        [Range(0, 1)] public float doorHitTime = 0.5f;
         public AnimationClip clip;
         [Tooltip("Индекс элемента совпадает с Int Parameter обоих событий окна.")]
         public List<Window> windows = new() { new Window() };
@@ -27,7 +27,7 @@ namespace Settings
         {
             get
             {
-                if (!float.IsFinite(normalizedHitTime) || normalizedHitTime < 0 || normalizedHitTime > 1 || !clip || windows == null || windows.Count == 0)
+                if (!float.IsFinite(doorHitTime) || doorHitTime < 0 || doorHitTime > 1 || !clip || windows == null || windows.Count == 0)
                     return false;
                 foreach (var window in windows)
                     if (window == null || !window.geometry || !window.geometry.IsValid ||

@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c8288cea7bc48a58c057418ebd1c219, type: 3}
   m_Name: Zombie Attack
   m_EditorClassIdentifier: Assembly-CSharp::Settings.AttackAnimationProfile
-  normalizedHitTime: 0.40
+  doorHitTime: 0.40
   clip: {fileID: -203655887218126122, guid: e054decd5a7b1a144a05a3a34a77b9af, type: 3}
   windows:
   - geometry: {fileID: 11400000, guid: 075867e50ae84a429f45f4014710721e, type: 2}

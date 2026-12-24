@@ -116,8 +116,11 @@ namespace Visuals.Animation
                 }
                 var status = _animatorDriver.UpdateUpperBodyAttackStart(visual, CitizenAnimatorDriver.HumanHand);
                 // Waiting for a ready layer is distinct from a dispatched Animator request.
-                if (swing.Manual && visual.UpperBodyAttackRequested)
-                    swing.ManualDirectionLocked = true;
+                if (visual.UpperBodyAttackRequested)
+                {
+                    if (swing.Manual) swing.ManualDirectionLocked = true;
+                    if (visual.AttackEvents) swing.WindowSequence = visual.AttackEvents.AttackSequence;
+                }
                 if (status == CitizenAnimatorDriver.AttackStartStatus.Waiting)
                     return;
                 swing.Phase = status == CitizenAnimatorDriver.AttackStartStatus.Started
@@ -131,17 +134,15 @@ namespace Visuals.Animation
                 swing.Phase = MeleePhase.Finished;
                 return;
             }
-            if (swing.HitConsumed == 0 && _animatorDriver.IsUpperBodyAttackHitTime(visual))
-                swing.HitPending = 1;
             if (_animatorDriver.UpdateUpperBodyAttack(visual))
                 swing.Phase = MeleePhase.Finished;
         }
 
         public CitizenAnimatorDriver.AttackStartStatus UpdateZombieAttackStart(
             CitizenVisualInstance visual,
-            int attackType, bool manual)
+            int attackType, bool doorStrike)
         {
-            return _animatorDriver.UpdateUpperBodyAttackStart(visual, attackType, manual);
+            return _animatorDriver.UpdateUpperBodyAttackStart(visual, attackType, doorStrike);
         }
 
         public void CancelUpperBodyAttack(CitizenVisualInstance visual)
@@ -154,7 +155,7 @@ namespace Visuals.Animation
             return _animatorDriver.UpdateUpperBodyAttack(visual);
         }
         
-        public bool IsZombieAttackHitTime(CitizenVisualInstance visual) =>
-            _animatorDriver.IsUpperBodyAttackHitTime(visual);
+        public bool IsDoorHitTime(CitizenVisualInstance visual) =>
+            _animatorDriver.IsDoorHitTime(visual);
     }
 }

@@ -82,6 +82,7 @@ namespace Components
         
         public byte HitPending;
         public byte HitApplied;
+        public bool DoorStrike;
         public Entity HitTarget;
 #if UNITY_EDITOR
         public bool TraceHit;
@@ -90,9 +91,6 @@ namespace Components
         public int HitWindowIndex, HitGroup;
         public Entity KnockdownVictim;
         public Entity DamagedDoor; // Cleared on the next damage pass.
-        public float HitDistanceSq;
-        public float3 HitOrigin;
-        public float2 HitOffset;
     }
 
     public struct InfectedHealth : IComponentData

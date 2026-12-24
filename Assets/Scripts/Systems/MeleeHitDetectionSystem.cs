@@ -27,6 +27,7 @@ namespace Systems
         private int frame = -1;
         private float maxTravel;
         private EntityQuery physicsQuery;
+        private int physicsFrame = -1;
 
         protected override void OnCreate()
         {
@@ -104,7 +105,11 @@ namespace Systems
             best.Time = float.PositiveInfinity;
             if (!current.TryGetValue(actor, out var root) || !Alive(actor, side)) return false;
             if (!previous.TryGetValue(actor, out var lastRoot)) lastRoot = root;
-            physicsQuery.CompleteDependency();
+            if (physicsFrame != frame)
+            {
+                physicsQuery.CompleteDependency();
+                physicsFrame = frame;
+            }
             if (!physicsQuery.TryGetSingleton<PhysicsWorldSingleton>(out var physics)) return false;
 
             float margin = radius + sweep.Radius + maxTravel;
@@ -118,9 +123,10 @@ namespace Systems
                 {
                     var body = bodies[index];
                     index = body.Next;
-                    if (body.Entity == actor || body.Team == side || !Alive(body.Entity, body.Team)) continue;
+                    if (body.Entity == actor || body.Team == side) continue;
                     float h = math.max(2 * radius, body.Prone ? proneHeight : height);
-                    if (!MeleeContactMath.First(sweep, body.Previous, body.Feet, h, radius, out var hit)) continue;
+                    if (!MeleeContactMath.First(sweep, body.Previous, body.Feet, h, radius, out var hit) ||
+                        !Alive(body.Entity, body.Team)) continue;
                     bool free = Accessible(physics.CollisionWorld, sweep, hit, math.lerp(lastRoot, root, hit.Time));
 #if UNITY_EDITOR
                     if (trace)
@@ -135,31 +141,58 @@ namespace Systems
             return victim != Entity.Null;
         }
 
-        internal void ResolveZombie(Entity actor, List<MeleeSweep> sweeps, float radius, float height,
+        internal void Resolve(Entity actor, List<MeleeSweep> sweeps, float radius, float height,
             float proneHeight, bool trace, out MeleeContact best, out MeleeSweep chosen)
         {
             best = default;
             chosen = default;
             var em = EntityManager;
-            if (frame != UnityEngine.Time.frameCount || !em.HasComponent<ZombieAttack>(actor)) return;
-            var attack = em.GetComponentData<ZombieAttack>(actor);
-            if (!attack.Manual || !attack.ManualDirectionLocked || attack.State == ZombieAttackState.None ||
-                attack.AttackType != 100 || attack.WindowSequence == 0 ||
+            if (frame != UnityEngine.Time.frameCount || !em.Exists(actor) ||
+                !em.HasComponent<KnockdownTarget>(actor) ||
                 em.GetComponentData<KnockdownTarget>(actor).State != BodyState.Standing) return;
-            if (attack.HitApplied != 0 || attack.HitPending != 0)
+
+            ZombieAttack attack = default;
+            CitizenMelee swing = default;
+            Team side;
+            ulong sequence;
+            bool consumed;
+            if (em.HasComponent<ZombieAttack>(actor))
+            {
+                attack = em.GetComponentData<ZombieAttack>(actor);
+                if (attack.DoorStrike || attack.State == ZombieAttackState.None || attack.AttackType != 100 ||
+                    (attack.Manual && !attack.ManualDirectionLocked)) return;
+                side = Team.Infection;
+                sequence = attack.WindowSequence;
+                consumed = attack.HitApplied != 0 || attack.HitPending != 0;
+                trace &= attack.Manual;
+            }
+            else if (em.HasComponent<CitizenMelee>(actor))
+            {
+                swing = em.GetComponentData<CitizenMelee>(actor);
+                if ((swing.Phase != MeleePhase.Starting && swing.Phase != MeleePhase.Playing) ||
+                    (swing.Manual && !swing.ManualDirectionLocked)) return;
+                side = Team.Survivors;
+                sequence = swing.WindowSequence;
+                consumed = swing.HitConsumed != 0 || swing.HitPending != 0;
+                trace = false;
+            }
+            else return;
+
+            if (sequence == 0) return;
+            if (consumed)
             {
 #if UNITY_EDITOR
-                if (trace) UnityEngine.Debug.Log($"[Melee] {actor} seq={attack.WindowSequence} повтор отклонён");
+                if (trace) UnityEngine.Debug.Log($"[Melee] {actor} seq={sequence} повтор отклонён");
 #endif
                 return;
             }
 
-            // Current profiles allow one victim for the entire sequence, even across windows.
+            // One recipient across all groups/windows for the current single-hit attacks.
             Entity target = Entity.Null;
             foreach (var sweep in sweeps)
             {
-                if (sweep.Sequence != attack.WindowSequence ||
-                    !FindFirst(actor, Team.Infection, sweep, radius, height, proneHeight, trace,
+                if (sweep.Sequence != sequence ||
+                    !FindFirst(actor, side, sweep, radius, height, proneHeight, trace,
                         out var victim, out var hit)) continue;
                 if (target != Entity.Null && (hit.Time > best.Time ||
                     (hit.Time == best.Time && victim.Index >= target.Index))) continue;
@@ -168,6 +201,15 @@ namespace Systems
                 chosen = sweep;
             }
             if (target == Entity.Null) return;
+            if (side == Team.Survivors)
+            {
+                swing.HitPending = 1;
+                swing.HitTarget = target;
+                swing.HitWindowIndex = chosen.Window;
+                swing.HitGroup = chosen.Group;
+                em.SetComponentData(actor, swing);
+                return;
+            }
             attack.HitPending = 1;
             attack.HitTarget = target;
             attack.HitWindowIndex = chosen.Window;

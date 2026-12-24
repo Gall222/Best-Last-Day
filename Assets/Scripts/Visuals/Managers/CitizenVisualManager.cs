@@ -114,7 +114,7 @@ namespace Visuals.Managers
 #if UNITY_EDITOR
                 trace = config.logManualZombieHits;
 #endif
-                _contacts.ResolveZombie(actor, _sweeps, config.combatBodyRadius, config.combatBodyHeight,
+                _contacts.Resolve(actor, _sweeps, config.combatBodyRadius, config.combatBodyHeight,
                     config.proneBodyHeight, trace, out var contact, out var segment);
 #if UNITY_EDITOR
                 if (draw && segment.Sequence != 0)
