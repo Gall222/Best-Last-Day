@@ -1,4 +1,4 @@
-﻿using Unity.Entities;
+using Unity.Entities;
 using Unity.Mathematics;
 
 namespace Components
@@ -72,6 +72,7 @@ namespace Components
 
         public void ClearManual()
         {
+            WindowSequence = 0;
             ManualDirection = default;
             ManualDirectionLocked = false;
         }
@@ -84,9 +85,9 @@ namespace Components
         public Entity HitTarget;
 #if UNITY_EDITOR
         public bool TraceHit;
-        public int HitVariant;
-        public float HitNormalizedTime;
 #endif
+        public ulong WindowSequence;
+        public int HitWindowIndex, HitGroup;
         public Entity KnockdownVictim;
         public Entity DamagedDoor; // Cleared on the next damage pass.
         public float HitDistanceSq;

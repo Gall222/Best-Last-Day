@@ -1,4 +1,4 @@
-﻿using Components;
+using Components;
 using Settings;
 using Visuals.Instances;
 
@@ -139,9 +139,9 @@ namespace Visuals.Animation
 
         public CitizenAnimatorDriver.AttackStartStatus UpdateZombieAttackStart(
             CitizenVisualInstance visual,
-            int attackType)
+            int attackType, bool manual)
         {
-            return _animatorDriver.UpdateUpperBodyAttackStart(visual, attackType);
+            return _animatorDriver.UpdateUpperBodyAttackStart(visual, attackType, manual);
         }
 
         public void CancelUpperBodyAttack(CitizenVisualInstance visual)
@@ -154,19 +154,7 @@ namespace Visuals.Animation
             return _animatorDriver.UpdateUpperBodyAttack(visual);
         }
         
-        public bool IsZombieAttackHitTime(CitizenVisualInstance visual, ref ZombieAttack attack)
-        {
-            if (!_animatorDriver.IsUpperBodyAttackHitTime(visual, out int variant, out float time))
-                return false;
-#if UNITY_EDITOR
-            attack.TraceHit = attack.Manual && _animatorDriver.LogManualZombieHits;
-            if (attack.TraceHit)
-            {
-                attack.HitVariant = variant;
-                attack.HitNormalizedTime = time;
-            }
-#endif
-            return true;
-        }
+        public bool IsZombieAttackHitTime(CitizenVisualInstance visual) =>
+            _animatorDriver.IsUpperBodyAttackHitTime(visual);
     }
 }

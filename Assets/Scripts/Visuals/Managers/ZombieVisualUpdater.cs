@@ -1,4 +1,4 @@
-﻿using Components;
+using Components;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
@@ -87,13 +87,14 @@ namespace Visuals.Managers
             {
                 var startStatus = _animationController.UpdateZombieAttackStart(
                     visual,
-                    attack.AttackType);
+                    attack.AttackType, attack.Manual);
 
                 if (startStatus == CitizenAnimatorDriver.AttackStartStatus.Waiting)
                 {
                     if (attack.Manual && !attack.ManualDirectionLocked && visual.UpperBodyAttackRequested)
                     {
                         attack.ManualDirectionLocked = true;
+                        attack.WindowSequence = visual.AttackEvents ? visual.AttackEvents.AttackSequence : 0;
                         entityManager.SetComponentData(entity, attack);
                     }
                     return;
@@ -120,8 +121,8 @@ namespace Visuals.Managers
                     return;
                 }
 
-                if (attack.HitApplied == 0 &&
-                    _animationController.IsZombieAttackHitTime(visual, ref attack))
+                if (!attack.Manual && attack.HitApplied == 0 &&
+                    _animationController.IsZombieAttackHitTime(visual))
                 {
                     attack.HitPending = 1;
                     attack.HitDistanceSq = float.MaxValue;
@@ -181,6 +182,7 @@ namespace Visuals.Managers
             CitizenVisualInstance visual)
         {
             _animationController.CancelUpperBodyAttack(visual);
+            if (attack.Manual) attack.HitPending = 0;
             attack.State = ZombieAttackState.None;
             attack.AttackType = 0;
             attack.CooldownRemaining = attack.AttackCooldown;

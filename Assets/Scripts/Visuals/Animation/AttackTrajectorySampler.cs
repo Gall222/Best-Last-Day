@@ -9,11 +9,11 @@ namespace Visuals.Animation
         public readonly ulong AttackSequence;
         public readonly int WindowIndex, Frame;
         public readonly Vector3 Previous, Current;
-        public readonly float Radius;
+        public readonly float Radius, From, To;
         public readonly bool Started, Ended;
 
         internal AttackSphereSample(ulong sequence, int index, Vector3 previous, Vector3 current,
-            float radius, bool started, bool ended)
+            float radius, bool started, bool ended, float from, float to)
         {
             AttackSequence = sequence;
             WindowIndex = index;
@@ -21,6 +21,8 @@ namespace Visuals.Animation
             Previous = previous;
             Current = current;
             Radius = radius;
+            From = from;
+            To = to;
             Started = started;
             Ended = ended;
         }
@@ -43,6 +45,8 @@ namespace Visuals.Animation
         private Track[] tracks;
         private int count, nextSignal;
         private ulong sequence;
+        private float lastTime;
+        private int lastFrame;
 
         internal void Reset()
         {
@@ -63,6 +67,8 @@ namespace Visuals.Animation
             Reset();
             if (!animator.isHuman) return;
             sequence = id;
+            lastTime = 0f;
+            lastFrame = -1;
             count = profile.windows.Count;
             if (tracks == null || tracks.Length < count) tracks = new Track[count];
             for (int i = 0; i < count; i++)
@@ -83,28 +89,33 @@ namespace Visuals.Animation
         }
 
         internal void Capture(System.Collections.Generic.IReadOnlyList<AttackAnimationEventReceiver.Signal> signals,
-            bool draw)
+            bool draw, float normalizedTime)
         {
             for (int i = 0; i < count; i++)
             {
                 ref var t = ref tracks[i];
                 if (t.Finished || !t.Bone || !t.Geometry) continue;
                 bool start = false, end = false;
+                float from = 0f, to = 1f;
                 for (int j = nextSignal; j < signals.Count; j++)
                 {
                     var edge = signals[j];
                     if (edge.AttackSequence != sequence || edge.WindowIndex != i) continue;
                     if (edge.Forced) { Reset(); return; }
-                    if (edge.Start) start = true;
-                    else end = true;
+                    float fraction = normalizedTime > lastTime
+                        ? Mathf.Clamp01((edge.ClipTime - lastTime) / (normalizedTime - lastTime)) : 1f;
+                    if (edge.Start) { start = true; from = fraction; }
+                    else { end = true; to = fraction; }
                 }
 
                 var center = t.Bone.TransformPoint(t.Geometry.localOffset);
                 // Keep the preceding pose even before Start. Both edges may arrive in one evaluation.
                 if (start || t.Open)
                 {
-                    t.Sample = new AttackSphereSample(sequence, i, t.HasPose ? t.Last : center,
-                        center, t.Geometry.radius, start, end);
+                    if (!t.HasPose || lastFrame != Time.frameCount - 1) from = to = 1f;
+                    from = Mathf.Min(from, to);
+                    t.Sample = new AttackSphereSample(sequence, i, Vector3.Lerp(t.Last, center, from),
+                        Vector3.Lerp(t.Last, center, to), t.Geometry.radius, start, end, from, to);
                     t.Open = !end;
                     t.Finished = end;
 #if UNITY_EDITOR
@@ -114,6 +125,8 @@ namespace Visuals.Animation
                 t.Last = center;
                 t.HasPose = true;
             }
+            lastFrame = Time.frameCount;
+            lastTime = normalizedTime;
             nextSignal = signals.Count;
         }
 

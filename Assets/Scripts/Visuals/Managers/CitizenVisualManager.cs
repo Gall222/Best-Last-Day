@@ -1,6 +1,7 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Components;
 using Settings;
+using Systems;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Transforms;
@@ -43,30 +44,87 @@ namespace Visuals.Managers
         private CitizenVisualFactory _visualFactory;
 
         private bool _initialized;
-        private readonly List<AttackAnimationEventReceiver> _attacks = new();
+        private readonly List<(Entity Entity, CitizenVisualInstance Visual)> _attacks = new();
+        private readonly List<MeleeSweep> _sweeps = new();
+        private MeleeHitDetectionSystem _contacts;
+        private bool _sampleBodies;
 #if UNITY_EDITOR
         private enum TrajectoryView { Off, Controlled, HierarchySelection }
         [SerializeField] private TrajectoryView attackTrajectories;
         private AttackAnimationEventReceiver _preview;
 
+        private AttackAnimationEventReceiver _contactActor;
+        private MeleeContact _contact;
+        private MeleeSweep _segment;
+        private float _showUntil;
+
         private void OnDrawGizmos()
         {
             if (attackTrajectories != TrajectoryView.Off && _preview && _preview.isActiveAndEnabled)
+            {
                 _preview.DrawTrajectory();
+                if (_preview != _contactActor || _segment.Sequence != _preview.AttackSequence ||
+                    Time.unscaledTime > _showUntil) return;
+                Color saved = Gizmos.color;
+                Gizmos.color = Color.magenta;
+                Vector3 bottom = _contact.Bottom, top = _contact.Top;
+                float radius = animationVariantSettings.combatBodyRadius;
+                Gizmos.DrawWireSphere(bottom, radius);
+                Gizmos.DrawWireSphere(top, radius);
+                for (int i = 0; i < 8; i++)
+                {
+                    var offset = Quaternion.Euler(0, i * 45, 0) * Vector3.forward * radius;
+                    Gizmos.DrawLine(bottom + offset, top + offset);
+                }
+                Gizmos.color = Color.white;
+                Gizmos.DrawLine(_segment.Start, _contact.Center);
+                Gizmos.DrawSphere(_contact.Point, 0.035f);
+                Gizmos.color = saved;
+            }
         }
 #endif
 
         private void LateUpdate()
         {
             // Animator has evaluated the blended pose and dispatched this frame's events.
-            foreach (var receiver in _attacks)
+            if (!_initialized || !_visualWorld.IsCreated) return;
+            foreach (var (actor, visual) in _attacks)
             {
+                var receiver = visual.AttackEvents;
                 if (!receiver) continue;
                 bool draw = false;
 #if UNITY_EDITOR
                 draw = receiver == _preview;
 #endif
                 receiver.CapturePose(draw);
+                if (visual.HitMode != AttackHitMode.HitWindows || !visual.AttackProfile) continue;
+                _sweeps.Clear();
+                var windows = visual.AttackProfile.windows;
+                for (int i = 0; i < windows.Count; i++)
+                {
+                    if (!receiver.TryGetSample(i, out var s) || s.AttackSequence != receiver.AttackSequence ||
+                        windows[i] == null || windows[i].maxTargets < 1) continue;
+                    _sweeps.Add(new MeleeSweep { Sequence = s.AttackSequence, Window = s.WindowIndex,
+                        Group = windows[i].hitGroup, Start = s.Previous, End = s.Current, Radius = s.Radius,
+                        From = s.From, To = s.To });
+                }
+                if (_sweeps.Count == 0) continue;
+                var config = animationVariantSettings;
+                bool trace = false;
+#if UNITY_EDITOR
+                trace = config.logManualZombieHits;
+#endif
+                _contacts.ResolveZombie(actor, _sweeps, config.combatBodyRadius, config.combatBodyHeight,
+                    config.proneBodyHeight, trace, out var contact, out var segment);
+#if UNITY_EDITOR
+                if (draw && segment.Sequence != 0)
+                {
+                    _contactActor = receiver;
+                    _contact = contact;
+                    _segment = segment;
+                    _showUntil = Time.unscaledTime + 0.75f;
+                }
+#endif
             }
             _attacks.Clear();
         }
@@ -138,7 +196,14 @@ namespace Visuals.Managers
 #if UNITY_EDITOR
             _preview = null;
 #endif
+            _sampleBodies = false;
+            _attacks.Clear();
             UpdateVisuals();
+            if (_sampleBodies)
+            {
+                _contacts ??= _visualWorld.GetOrCreateSystemManaged<MeleeHitDetectionSystem>();
+                _contacts.Update();
+            }
         }
 
         private void UpdateVisuals()
@@ -216,7 +281,11 @@ namespace Visuals.Managers
 
             var receiver = visual.AttackEvents;
             if (receiver == null) return;
-            if (receiver.IsSampling) _attacks.Add(receiver);
+            if (receiver.IsSampling)
+            {
+                _attacks.Add((entity, visual));
+                _sampleBodies |= visual.HitMode == AttackHitMode.HitWindows;
+            }
 #if UNITY_EDITOR
             if (attackTrajectories == TrajectoryView.Controlled &&
                 _entityManager.HasComponent<CharacterControl>(entity) &&

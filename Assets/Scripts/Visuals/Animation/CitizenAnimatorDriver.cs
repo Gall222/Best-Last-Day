@@ -29,9 +29,6 @@ namespace Visuals.Animation
 
         internal const int HumanHand = 1;
         private const int ZombieHand = 100;
-#if UNITY_EDITOR
-        internal bool LogManualZombieHits => _variantSettings.logManualZombieHits;
-#endif
         private const int AttackLayer = 1;
         private static readonly int EmptyPath = Animator.StringToHash("UpperBodyAttack.Empty");
 
@@ -195,7 +192,7 @@ namespace Visuals.Animation
 
         public AttackStartStatus UpdateUpperBodyAttackStart(
             CitizenVisualInstance visual,
-            int attackType)
+            int attackType, bool manualZombie = false)
         {
             if (visual == null || visual.Animator == null)
                 return AttackStartStatus.Unavailable;
@@ -232,7 +229,8 @@ namespace Visuals.Animation
                 visual.UpperBodyAttackType = attackType;
                 visual.UpperBodyAttackRequested = true;
 
-                visual.HitMode = AttackHitMode.NormalizedTime;
+                visual.HitMode = manualZombie && attackType == ZombieHand
+                    ? AttackHitMode.HitWindows : AttackHitMode.NormalizedTime;
                 if (visual.AttackEvents)
                     visual.AttackEvents.Begin(_variantSettings, attackType, variant, AttackLayer, expectedStateHash, selected);
                 animator.SetInteger(AnimatorStateHashes.UpperBodyAttack, attackType);

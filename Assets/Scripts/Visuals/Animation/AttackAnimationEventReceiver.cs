@@ -1,11 +1,11 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Settings;
 using UnityEngine;
 using Visuals.Animation.Constants;
 
 namespace Visuals.Animation
 {
-    // Animation callbacks only record edges. Damage is still driven by NormalizedTime.
+    // Animation callbacks only record edges. The attack mode determines how contacts are resolved.
     public sealed class AttackAnimationEventReceiver : UnityEngine.MonoBehaviour
     {
         public readonly struct Signal
@@ -15,9 +15,11 @@ namespace Visuals.Animation
             public readonly bool Start;
             public readonly bool Forced;
             public readonly int Frame;
+            public readonly float ClipTime;
 
-            internal Signal(ulong sequence, int index, bool start, bool forced)
+            internal Signal(ulong sequence, int index, bool start, bool forced, float clipTime)
             {
+                ClipTime = clipTime;
                 AttackSequence = sequence;
                 WindowIndex = index;
                 Start = start;
@@ -52,7 +54,11 @@ namespace Visuals.Animation
                 Interrupt();
                 return;
             }
-            sampler.Capture(Signals, draw);
+            var state = animator.GetCurrentAnimatorStateInfo(layer);
+            if (state.shortNameHash != stateHash && animator.IsInTransition(layer))
+                state = animator.GetNextAnimatorStateInfo(layer);
+            if (state.shortNameHash == stateHash)
+                sampler.Capture(Signals, draw, state.normalizedTime);
         }
 
 #if UNITY_EDITOR
@@ -119,7 +125,7 @@ namespace Visuals.Animation
                     if (!geometry || !geometry.IsValid || !sampler.HasBone(index))
                         rejection = "недоступна кость или геометрия";
                     else
-                        Record(index, start, false);
+                        Record(index, start, false, evt.time / clip.length);
                 }
             }
 
@@ -151,10 +157,10 @@ namespace Visuals.Animation
             return null;
         }
 
-        private void Record(int index, bool start, bool forced)
+        private void Record(int index, bool start, bool forced, float clipTime = 0f)
         {
             phases[index] = start ? Phase.Open : Phase.Closed;
-            signals.Add(new Signal(AttackSequence, index, start, forced));
+            signals.Add(new Signal(AttackSequence, index, start, forced, clipTime));
         }
 
         internal void Close(string reason)

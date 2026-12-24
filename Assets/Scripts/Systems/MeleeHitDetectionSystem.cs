@@ -1,0 +1,181 @@
+using System.Collections.Generic;
+using Components;
+using Systems.Navigation;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Physics;
+using Unity.Transforms;
+
+namespace Systems
+{
+    // Driven explicitly at the two boundaries of a visual frame. No dependency on Animator.
+    [DisableAutoCreation]
+    internal partial class MeleeHitDetectionSystem : SystemBase
+    {
+        private struct Body
+        {
+            public Entity Entity;
+            public float3 Previous, Feet;
+            public Team Team;
+            public bool Prone;
+            public int Next;
+        }
+
+        private readonly Dictionary<int2, int> heads = new();
+        private readonly List<Body> bodies = new();
+        private Dictionary<Entity, float3> previous = new(), current = new();
+        private int frame = -1;
+        private float maxTravel;
+        private EntityQuery physicsQuery;
+
+        protected override void OnCreate()
+        {
+            physicsQuery = GetEntityQuery(ComponentType.ReadOnly<PhysicsWorldSingleton>());
+        }
+
+        // Called only during window-driven swings, immediately after copying ECS roots to visuals.
+        protected override void OnUpdate()
+        {
+            int now = UnityEngine.Time.frameCount;
+            if (now == frame) return;
+            (previous, current) = (current, previous);
+            if (frame != now - 1) previous.Clear();
+            current.Clear();
+            heads.Clear();
+            bodies.Clear();
+            maxTravel = 0f;
+            frame = now;
+            foreach (var (transform, team, state, posture, entity) in
+                SystemAPI.Query<RefRO<LocalTransform>, RefRO<CharacterTeam>, RefRO<CitizenStateComponent>,
+                    RefRO<KnockdownTarget>>().WithNone<InsideBuilding>().WithEntityAccess())
+            {
+                if (team.ValueRO.Value == Team.None || state.ValueRO.Value == CitizenState.Dead) continue;
+                float3 feet = transform.ValueRO.Position;
+                current[entity] = feet;
+                if (!previous.TryGetValue(entity, out var last)) last = feet;
+                maxTravel = math.max(maxTravel, math.distance(last.xz, feet.xz));
+                int2 cell = NeighborSpatialGrid.GetCell(feet.xz);
+                int next = heads.TryGetValue(cell, out int head) ? head : -1;
+                heads[cell] = bodies.Count;
+                bodies.Add(new Body { Entity = entity, Team = team.ValueRO.Value, Previous = last,
+                    Feet = feet, Prone = posture.ValueRO.State == BodyState.Lying, Next = next });
+            }
+        }
+
+        private bool Alive(Entity e, Team team)
+        {
+            var em = EntityManager;
+            if (!em.Exists(e) || em.HasComponent<InsideBuilding>(e) ||
+                !em.HasComponent<CharacterTeam>(e) || em.GetComponentData<CharacterTeam>(e).Value != team ||
+                !em.HasComponent<CitizenStateComponent>(e) ||
+                em.GetComponentData<CitizenStateComponent>(e).Value == CitizenState.Dead) return false;
+            return team == Team.Survivors
+                ? em.HasComponent<CitizenHealth>(e) && em.GetComponentData<CitizenHealth>(e).Current > 0f
+                : em.HasComponent<ZombieTag>(e) && em.HasComponent<InfectedHealth>(e) &&
+                  em.GetComponentData<InfectedHealth>(e).Current > 0f;
+        }
+
+        private static bool Clear(in CollisionWorld world, float3 start, float3 end, float radius)
+        {
+            var filter = CollisionFilter.Default;
+            const QueryInteraction interaction = QueryInteraction.IgnoreTriggers;
+            if (world.CheckSphere(start, radius, filter, interaction)) return false;
+            float distance = math.distance(start, end);
+            return distance < math.EPSILON ||
+                !world.SphereCast(start, radius, (end - start) / distance, distance, filter, interaction);
+        }
+
+        private static bool Accessible(in CollisionWorld world, in MeleeSweep sweep,
+            in MeleeContact hit, float3 actor)
+        {
+            // A fist may already be beyond a wall on the first event. Also test the path from
+            // the body to the contact and through the target's near surface to its axis.
+            const float probe = 0.005f;
+            actor.y = hit.Point.y;
+            return Clear(world, sweep.Start, hit.Center, sweep.Radius) &&
+                   Clear(world, actor, hit.Point, probe) && Clear(world, hit.Point, hit.Axis, probe);
+        }
+
+        internal bool FindFirst(Entity actor, Team side, in MeleeSweep sweep, float radius,
+            float height, float proneHeight, bool trace, out Entity victim, out MeleeContact best)
+        {
+            victim = Entity.Null;
+            best = default;
+            best.Time = float.PositiveInfinity;
+            if (!current.TryGetValue(actor, out var root) || !Alive(actor, side)) return false;
+            if (!previous.TryGetValue(actor, out var lastRoot)) lastRoot = root;
+            physicsQuery.CompleteDependency();
+            if (!physicsQuery.TryGetSingleton<PhysicsWorldSingleton>(out var physics)) return false;
+
+            float margin = radius + sweep.Radius + maxTravel;
+            int2 min = NeighborSpatialGrid.GetCell(math.min(sweep.Start.xz, sweep.End.xz) - margin);
+            int2 max = NeighborSpatialGrid.GetCell(math.max(sweep.Start.xz, sweep.End.xz) + margin);
+            for (int x = min.x; x <= max.x; x++)
+            for (int z = min.y; z <= max.y; z++)
+            {
+                if (!heads.TryGetValue(new int2(x, z), out int index)) continue;
+                while (index >= 0)
+                {
+                    var body = bodies[index];
+                    index = body.Next;
+                    if (body.Entity == actor || body.Team == side || !Alive(body.Entity, body.Team)) continue;
+                    float h = math.max(2 * radius, body.Prone ? proneHeight : height);
+                    if (!MeleeContactMath.First(sweep, body.Previous, body.Feet, h, radius, out var hit)) continue;
+                    bool free = Accessible(physics.CollisionWorld, sweep, hit, math.lerp(lastRoot, root, hit.Time));
+#if UNITY_EDITOR
+                    if (trace)
+                        UnityEngine.Debug.Log($"[Melee] {actor} seq={sweep.Sequence} window={sweep.Window} group={sweep.Group} контакт {body.Entity} point={hit.Point} blocked={!free}");
+#endif
+                    if (!free || hit.Time > best.Time ||
+                        (hit.Time == best.Time && body.Entity.Index >= victim.Index)) continue;
+                    victim = body.Entity;
+                    best = hit;
+                }
+            }
+            return victim != Entity.Null;
+        }
+
+        internal void ResolveZombie(Entity actor, List<MeleeSweep> sweeps, float radius, float height,
+            float proneHeight, bool trace, out MeleeContact best, out MeleeSweep chosen)
+        {
+            best = default;
+            chosen = default;
+            var em = EntityManager;
+            if (frame != UnityEngine.Time.frameCount || !em.HasComponent<ZombieAttack>(actor)) return;
+            var attack = em.GetComponentData<ZombieAttack>(actor);
+            if (!attack.Manual || !attack.ManualDirectionLocked || attack.State == ZombieAttackState.None ||
+                attack.AttackType != 100 || attack.WindowSequence == 0 ||
+                em.GetComponentData<KnockdownTarget>(actor).State != BodyState.Standing) return;
+            if (attack.HitApplied != 0 || attack.HitPending != 0)
+            {
+#if UNITY_EDITOR
+                if (trace) UnityEngine.Debug.Log($"[Melee] {actor} seq={attack.WindowSequence} повтор отклонён");
+#endif
+                return;
+            }
+
+            // Current profiles allow one victim for the entire sequence, even across windows.
+            Entity target = Entity.Null;
+            foreach (var sweep in sweeps)
+            {
+                if (sweep.Sequence != attack.WindowSequence ||
+                    !FindFirst(actor, Team.Infection, sweep, radius, height, proneHeight, trace,
+                        out var victim, out var hit)) continue;
+                if (target != Entity.Null && (hit.Time > best.Time ||
+                    (hit.Time == best.Time && victim.Index >= target.Index))) continue;
+                target = victim;
+                best = hit;
+                chosen = sweep;
+            }
+            if (target == Entity.Null) return;
+            attack.HitPending = 1;
+            attack.HitTarget = target;
+            attack.HitWindowIndex = chosen.Window;
+            attack.HitGroup = chosen.Group;
+#if UNITY_EDITOR
+            attack.TraceHit = trace;
+#endif
+            em.SetComponentData(actor, attack);
+        }
+    }
+}

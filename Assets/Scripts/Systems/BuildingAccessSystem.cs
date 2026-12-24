@@ -153,6 +153,7 @@ namespace Systems
             if (em.HasComponent<ZombieAttack>(entity))
             {
                 var attack = em.GetComponentData<ZombieAttack>(entity);
+                attack.ClearManual();
                 attack.State = ZombieAttackState.None;
                 attack.AttackType = 0;
                 attack.HitPending = attack.HitApplied = 0;

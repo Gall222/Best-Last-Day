@@ -1238,7 +1238,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Authoring.ZombieVirusAuthoring
   infectionFaction: 0
   localPlayerId: 1
-  localPlayerTeam: 1
+  localPlayerTeam: 2
   skinChangeDuration: 3
   reviveDelay: 5
   zombieMaxHealth: 150
