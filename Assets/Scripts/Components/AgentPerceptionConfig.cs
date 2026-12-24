@@ -8,6 +8,7 @@ namespace Components
         public float ForgetThreatRadius;
         public float AttackDistance;
         public float DecisionCooldown;
+        public float RecentDamageDuration;
         
         // Panic
         public float PanicBaseScore;

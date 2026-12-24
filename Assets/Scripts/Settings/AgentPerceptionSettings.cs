@@ -21,6 +21,9 @@ namespace Settings
 
         [Min(0f)]
         public float decisionCooldown = 1.5f;
+
+        [Tooltip("Сколько секунд после подтверждённого урона житель исключает пассивное наблюдение.")]
+        [Min(0.01f)] public float recentDamageDuration = 2f;
         
         [Header("Panic Decision")]
         [Min(0f)]

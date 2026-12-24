@@ -11,9 +11,13 @@ namespace Systems
     [UpdateBefore(typeof(KnockdownDetectionSystem))]
     public partial struct CitizenMeleeDamageSystem : ISystem
     {
+        public void OnCreate(ref SystemState state) => CombatIncidentStream.Ensure(state.EntityManager);
+
         public void OnUpdate(ref SystemState state)
         {
             bool configured = SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var config);
+            var stream = SystemAPI.GetSingletonRW<CombatIncidentStream>();
+            var incidents = SystemAPI.GetSingletonBuffer<CombatIncident>();
             var zombies = SystemAPI.GetComponentLookup<ZombieTag>(true);
             var health = SystemAPI.GetComponentLookup<InfectedHealth>();
             var teams = SystemAPI.GetComponentLookup<CharacterTeam>(true);
@@ -47,8 +51,11 @@ namespace Systems
                     !health.TryGetComponent(victim, out var hp) || hp.Current <= 0f)
                     continue;
 
+                float before = hp.Current;
                 hp.Current = math.max(0f, hp.Current - config.Damage);
                 health[victim] = hp;
+                stream.ValueRW.Publish(incidents, entity, victim, Team.Survivors, swing.HitContact,
+                    swing.WindowSequence, swing.HitGroup, before, hp.Current);
                 if (hp.Current > 0f && config.Damage > 0f && config.KnockdownChance > 0f)
                     swing.KnockdownVictim = victim;
             }

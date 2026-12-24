@@ -201,10 +201,18 @@ namespace Systems
                 chosen = sweep;
             }
             if (target == Entity.Null) return;
+            float3 root = current[actor];
+            float3 origin = previous.TryGetValue(actor, out var last) ? math.lerp(last, root, best.Time) : root;
+            var contact = new Impact
+            {
+                Origin = origin, Position = best.Point,
+                Direction = math.normalizesafe(chosen.End - chosen.Start, math.normalizesafe(best.Point - origin))
+            };
             if (side == Team.Survivors)
             {
                 swing.HitPending = 1;
                 swing.HitTarget = target;
+                swing.HitContact = contact;
                 swing.HitWindowIndex = chosen.Window;
                 swing.HitGroup = chosen.Group;
                 em.SetComponentData(actor, swing);
@@ -212,6 +220,7 @@ namespace Systems
             }
             attack.HitPending = 1;
             attack.HitTarget = target;
+            attack.HitContact = contact;
             attack.HitWindowIndex = chosen.Window;
             attack.HitGroup = chosen.Group;
 #if UNITY_EDITOR

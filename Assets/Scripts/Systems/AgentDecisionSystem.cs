@@ -16,6 +16,7 @@ namespace Systems
 
             bool configured = SystemAPI.TryGetSingleton<AgentPerceptionConfig>(out var config);
             bool meleeConfigured = SystemAPI.HasSingleton<CitizenMeleeConfig>();
+            bool panicConfigured = SystemAPI.HasSingleton<CitizenPanicConfig>();
             var fighters = SystemAPI.GetComponentLookup<CitizenMelee>(true);
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             var timers = SystemAPI.GetComponentLookup<CitizenEmotionTimer>(true);
@@ -41,6 +42,7 @@ namespace Systems
                 
                 var perceptionData = perception.ValueRO;
                 var p = personality.ValueRO;
+                bool damaged = perceptionData.Damage.Recent;
 
                 var emotion = citizenState.ValueRO.Value;
                 if (CharacterControl.Owned(controls, entity) ||
@@ -49,7 +51,8 @@ namespace Systems
                     currentDecision = new AgentDecision
                     {
                         Cooldown = math.max(0f, currentDecision.Cooldown - deltaTime),
-                        Reactions = perceptionData.IsAttackVictim != 0 ? ReactionFlags.Victim :
+                        Reactions = damaged ? ReactionFlags.Damaged :
+                            perceptionData.IsAttackVictim != 0 ? ReactionFlags.Victim :
                             perceptionData.WitnessedAttack != 0 ? ReactionFlags.Witness : ReactionFlags.None
                     };
                     continue;
@@ -68,18 +71,21 @@ namespace Systems
                     zombies.HasComponent(attacker) && !SystemAPI.HasComponent<InsideBuilding>(attacker) && transformLookup.HasComponent(attacker) &&
                     attacks.TryGetComponent(attacker, out var attack) &&
                     (attack.State == ZombieAttackState.Starting || attack.State == ZombieAttackState.Attacking);
-                if (!hasThreat && !witnessedAttack)
+                if (!damaged && !hasThreat && !witnessedAttack)
                 {
                     // An active emotional period is owned by the state machine.
                     currentDecision = default;
                     continue;
                 }
 
-                bool isVictim = perceptionData.IsAttackVictim != 0;
-                Entity perceivedTarget = hasThreat ? perceptionData.Threat : attacker;
+                bool isVictim = damaged || perceptionData.IsAttackVictim != 0;
+                // Damage alone never authorizes tracking the source through a wall.
+                Entity perceivedTarget = hasThreat ? perceptionData.Threat : damaged ? Entity.Null : attacker;
                 bool inPanic = emotion == CitizenState.Panic;
                 bool terrified = emotion == CitizenState.Terrified;
-                bool canFlee = navigationLookup.HasComponent(entity) && timers.HasComponent(entity) &&
+                // Capability only. No assumption that a route is available.
+                bool canFlee = (!damaged || panicConfigured) &&
+                    navigationLookup.HasComponent(entity) && timers.HasComponent(entity) &&
                     transformLookup.HasComponent(entity) &&
                     movements.TryGetComponent(entity, out var movement) && movement.RunSpeed > 0f;
                 bool expired = (inPanic || terrified) && timers.TryGetComponent(entity, out var timer) &&
@@ -87,13 +93,14 @@ namespace Systems
 
                 var previous = currentDecision.Reactions;
                 var reactions = ReactionFlags.None;
-                if (isVictim) reactions |= ReactionFlags.Victim;
+                if (damaged) reactions |= ReactionFlags.Damaged;
+                else if (isVictim) reactions |= ReactionFlags.Victim;
                 if (witnessedAttack && !isVictim) reactions |= ReactionFlags.Witness;
                 if (terrified && expired) reactions |= ReactionFlags.TerrifiedExpired;
                 if (!canFlee) reactions |= ReactionFlags.EscapeUnavailable;
 
                 bool changedTarget = perceivedTarget != currentDecision.Target;
-                bool urgent = changedTarget || (reactions & ~previous) != 0 ||
+                bool urgent = perceptionData.Damage.Urgent || changedTarget || (reactions & ~previous) != 0 ||
                     (inPanic && expired) ||
                     (canFlee && (previous & ReactionFlags.EscapeUnavailable) != 0);
                 currentDecision.Reactions = reactions;
@@ -215,8 +222,9 @@ namespace Systems
                 }
 
                 // Выбираем действие с наибольшей оценкой.
-                AgentAction selectedAction = AgentAction.Observe;
-                float bestScore = observeScore;
+                // A confirmed victim cannot passively observe, even on a zero-score tie.
+                AgentAction selectedAction = damaged ? AgentAction.Panic : AgentAction.Observe;
+                float bestScore = damaged ? panicScore : observeScore;
 
                 if (panicScore > bestScore)
                 {
@@ -233,14 +241,16 @@ namespace Systems
                 if (selectedAction == AgentAction.Attack &&
                     (!meleeConfigured || !fighters.HasComponent(entity)))
                 {
-                    selectedAction = panicScore >= observeScore
+                    selectedAction = damaged || panicScore >= observeScore
                         ? AgentAction.Panic
                         : AgentAction.Observe;
                 }
 
                 // At expiry, fight only if Attack wins. Otherwise retain the existing
                 // response to danger, including waiting when flight is unavailable.
-                if ((inPanic || terrified) && selectedAction != AgentAction.Attack)
+                if (damaged && selectedAction == AgentAction.Panic && !canFlee)
+                    selectedAction = AgentAction.Terrified;
+                else if ((inPanic || terrified) && selectedAction != AgentAction.Attack)
                     selectedAction = canFlee ? AgentAction.Panic : AgentAction.None;
                 else if (selectedAction == AgentAction.Panic && !canFlee)
                     selectedAction = AgentAction.Observe;

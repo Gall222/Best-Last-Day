@@ -60,6 +60,7 @@ namespace Authoring
                     ForgetThreatRadius = authoring.settings.forgetThreatRadius,
                     AttackDistance = authoring.settings.attackDistance,
                     DecisionCooldown = authoring.settings.decisionCooldown,
+                    RecentDamageDuration = Mathf.Max(0.01f, authoring.settings.recentDamageDuration),
                     // Panic
                     PanicBaseScore = authoring.settings.panicBaseScore,
                     PanicFearWeight = authoring.settings.panicFearWeight,

@@ -35,7 +35,8 @@ namespace Components
         None,
         Panic,
         Attack,
-        Observe
+        Observe,
+        Terrified = 4
     }
     
     [System.Flags]
@@ -46,7 +47,8 @@ namespace Components
         Witness = 2,
         TerrifiedExpired = 4,
         EscapeUnavailable = 8,
-        RedirectPanic = 16
+        RedirectPanic = 16,
+        Damaged = 32
     }
 
     public struct AgentDecision : IComponentData
@@ -181,7 +183,8 @@ namespace Components
         public Entity AttackingZombie;
 
         // Является ли этот житель непосредственной жертвой.
-        public byte IsAttackVictim;
+        public byte IsAttackVictim; // Existing attempt signal, not confirmation of damage.
+        public DamageAwareness Damage;
         public byte SightInitialized;
         public float2 LastSeenThreatPosition;
         public float ThreatSightAge;

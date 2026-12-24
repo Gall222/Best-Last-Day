@@ -16,6 +16,7 @@ MonoBehaviour:
   forgetThreatRadius: 15
   attackDistance: 3
   decisionCooldown: 1.5
+  recentDamageDuration: 2
   panicBaseScore: 0.1
   panicFearWeight: 0.25
   panicLowCourageWeight: 0.15

@@ -22,6 +22,7 @@ namespace Components
         public ulong WindowSequence;
         public Entity HitTarget; // Contact recipient, independent of the approach target.
         public int HitWindowIndex, HitGroup;
+        public Impact HitContact;
         public byte HitPending;
         public byte HitConsumed;
         public bool FinishBeforeAI;

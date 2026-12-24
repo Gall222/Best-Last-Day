@@ -89,6 +89,7 @@ namespace Components
 #endif
         public ulong WindowSequence;
         public int HitWindowIndex, HitGroup;
+        public Impact HitContact;
         public Entity KnockdownVictim;
         public Entity DamagedDoor; // Cleared on the next damage pass.
     }

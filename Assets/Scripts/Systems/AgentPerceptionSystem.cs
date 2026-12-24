@@ -20,6 +20,8 @@ namespace Systems
             public float3 VictimPosition;
         }
 
+        public void OnCreate(ref SystemState state) => CombatIncidentStream.Ensure(state.EntityManager);
+
         public void OnUpdate(ref SystemState state)
         {
             if (!SystemAPI.TryGetSingleton<AgentPerceptionConfig>(out var config))
@@ -32,6 +34,27 @@ namespace Systems
             var attacks = SystemAPI.GetComponentLookup<ZombieAttack>(true);
             var targets = SystemAPI.GetComponentLookup<InfectedTarget>(true);
             var states = SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
+            var bodies = SystemAPI.GetComponentLookup<KnockdownTarget>(true);
+            var events = SystemAPI.GetSingletonBuffer<CombatIncident>();
+            if (!events.IsEmpty)
+            {
+                // Address recipients directly. No LOS, target or current attacker state is required.
+                var recipients = SystemAPI.GetComponentLookup<AgentPerception>();
+                for (int i = 0; i < events.Length; i++)
+                {
+                    var hit = events[i];
+                    Entity victim = hit.Victim;
+                    if (hit.Kind != CombatIncidentKind.Damage ||
+                        !recipients.TryGetComponent(victim, out var recipient) ||
+                        !SystemAPI.HasComponent<Citizen>(victim) || SystemAPI.HasComponent<ZombieTag>(victim) ||
+                        SystemAPI.HasComponent<InsideBuilding>(victim) ||
+                        !states.TryGetComponent(victim, out var status) || status.Value == CitizenState.Dead ||
+                        status.Value == CitizenState.Zombie || !SystemAPI.HasComponent<CitizenHealth>(victim) ||
+                        SystemAPI.GetComponent<CitizenHealth>(victim).Current <= 0f) continue;
+                    recipient.Damage.Receive(hit);
+                    recipients[victim] = recipient;
+                }
+            }
             float radius = math.max(config.DetectionRadius, config.ForgetThreatRadius);
             float witnessRadius = math.max(config.WitnessAttackRadius, config.DetectionRadius);
             float cellSize = math.max(Navigation.NeighborSpatialGrid.CellSize, radius);
@@ -66,11 +89,16 @@ namespace Systems
                     continue;
 
                 ref var data = ref perception.ValueRW;
+                if (data.Damage.NeedsTick)
+                {
+                    bool standing = !bodies.TryGetComponent(citizen, out var body) || body.State == BodyState.Standing;
+                    data.Damage.Tick(SystemAPI.Time.DeltaTime, config.RecentDamageDuration, standing);
+                }
                 if (data.HasThreatSighting != 0)
                     data.ThreatSightAge += SystemAPI.Time.DeltaTime;
                 bool direct = victims.TryGetValue(citizen, out var attacker);
                 // Direct attacks and their end bypass the staggered visual scan.
-                if (data.SightInitialized != 0 && citizen.Index % SightGroups != _group &&
+                if (!data.Damage.Urgent && data.SightInitialized != 0 && citizen.Index % SightGroups != _group &&
                     direct == (data.IsAttackVictim != 0))
                 {
                     if (direct)
@@ -95,6 +123,7 @@ namespace Systems
                     data.HasThreatSighting = 1;
                 }
             }
+            if (!events.IsEmpty) events.Clear();
         }
 
         private static void ScanThreats(ref AgentPerception data, float3 position, float cellSize,

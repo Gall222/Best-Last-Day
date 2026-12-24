@@ -14,4 +14,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Settings.AttackGeometryProfile
   bone: 18
   localOffset: {x: 0, y: 0, z: 0}
-  radius: 5
+  radius: 0.25

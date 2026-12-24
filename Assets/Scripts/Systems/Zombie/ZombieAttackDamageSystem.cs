@@ -12,10 +12,14 @@ namespace Systems.Zombie
     [UpdateAfter(typeof(Systems.Navigation.CitizenNavigationSystem))]
     public partial struct ZombieAttackDamageSystem : ISystem
     {
+        public void OnCreate(ref SystemState state) => CombatIncidentStream.Ensure(state.EntityManager);
+
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             bool hasWorld = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics);
+            var stream = SystemAPI.GetSingletonRW<CombatIncidentStream>();
+            var incidents = SystemAPI.GetSingletonBuffer<CombatIncident>();
 
             var healthLookup =
                 SystemAPI.GetComponentLookup<CitizenHealth>();
@@ -86,12 +90,15 @@ namespace Systems.Zombie
 
                 CitizenHealth health = healthLookup[targetEntity];
 
+                float before = health.Current;
                 health.Current = math.max(
                     0f,
                     health.Current - attackData.Damage
                 );
 
                 healthLookup[targetEntity] = health;
+                stream.ValueRW.Publish(incidents, entity, targetEntity, Team.Infection, attackData.HitContact,
+                    sequence, attackData.HitGroup, before, health.Current);
 #if UNITY_EDITOR
                 if (manual && attackData.TraceHit)
                     LogApplied(entity, targetEntity, sequence, attackData.HitWindowIndex, attackData.HitGroup, health.Current);

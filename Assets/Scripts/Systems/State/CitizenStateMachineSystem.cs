@@ -44,7 +44,8 @@ namespace Systems.State
                 bool inPanic = currentState == CitizenState.Panic;
                 bool terrified = currentState == CitizenState.Terrified;
                 ref var mode = ref life.ValueRW.Value;
-                if ((currentDecision.Reactions & (ReactionFlags.Victim | ReactionFlags.Witness)) != 0)
+                bool damaged = (currentDecision.Reactions & ReactionFlags.Damaged) != 0;
+                if (damaged || (currentDecision.Reactions & (ReactionFlags.Victim | ReactionFlags.Witness)) != 0)
                     EnterSurvival(entity, ref mode, currentState, ref navigationLookup);
 
                 bool finishing = fighters.TryGetComponent(entity, out var swing) && swing.FinishBeforeAI;
@@ -75,6 +76,18 @@ namespace Systems.State
                     continue;
                 }
 
+                if (currentDecision.Action == AgentAction.Terrified)
+                {
+                    if (terrified || (inPanic && timers.TryGetComponent(entity, out var period) &&
+                        period.RemainingTime > 0f)) continue;
+                    if (hasPanicConfig && timers.HasComponent(entity) && navigationLookup.HasComponent(entity))
+                        BeginPeriod(entity, CitizenState.Terrified, ref currentState, panicConfig,
+                            ref timers, ref navigationLookup);
+                    else
+                        currentState = CitizenState.Terrified;
+                    continue;
+                }
+
                 bool wantsPanic = currentDecision.Action == AgentAction.Panic;
                 if (inPanic || terrified || wantsPanic)
                 {
@@ -86,7 +99,7 @@ namespace Systems.State
                             continue;
 
                         bool threatened = IsValidTarget(currentDecision.Target, ref transformLookup);
-                        if (threatened && wantsPanic)
+                        if ((damaged || threatened) && wantsPanic)
                         {
                             EnterSurvival(entity, ref mode, currentState, ref navigationLookup);
                             BeginPeriod(entity, CitizenState.Panic, ref currentState, panicConfig,
