@@ -87,7 +87,7 @@ namespace Components
 #if UNITY_EDITOR
         public bool TraceHit;
 #endif
-        public ulong WindowSequence;
+        public ulong WindowSequence, AttackId;
         public int HitWindowIndex, HitGroup;
         public Impact HitContact;
         public Entity KnockdownVictim;

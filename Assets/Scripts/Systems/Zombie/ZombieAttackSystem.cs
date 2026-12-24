@@ -161,6 +161,7 @@ namespace Systems.Zombie
             attackData.HitTarget = recipient;
             attackData.DoorStrike = door;
             attackData.WindowSequence = 0;
+            attackData.AttackId = 0;
             attackData.State = ZombieAttackState.Starting;
             attackData.AttackType = 100;
         }

@@ -20,13 +20,15 @@ namespace Systems
         }
 
         // Call only after the range test. An absent physics world has no occluders.
-        public bool Visible(float3 from, float3 to)
+        public bool Visible(float3 from, float3 to) => VisiblePoint(from, to + math.up() * EyeHeight);
+
+        public bool VisiblePoint(float3 from, float3 to)
         {
+            from += math.up() * EyeHeight;
             if (!_enabled || _world.NumStaticBodies == 0 || math.all(from == to))
                 return true;
 
-            var offset = math.up() * EyeHeight;
-            var ray = new RaycastInput { Start = from + offset, End = to + offset, Filter = CollisionFilter.Default };
+            var ray = new RaycastInput { Start = from, End = to, Filter = CollisionFilter.Default };
             var collector = new Occluder { FirstStatic = _world.NumDynamicBodies, Transparent = _transparent };
             return !_world.CastRay(ray, ref collector);
         }

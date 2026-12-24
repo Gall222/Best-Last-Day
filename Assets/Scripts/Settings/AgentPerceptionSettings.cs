@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace Settings
 {
@@ -86,6 +86,10 @@ namespace Settings
         
         [Min(0f)]
         public float witnessAttackRadius = 20f;
+
+        [Header("Perceived swing danger (perception only)")]
+        [Min(0f)] public float swingDangerRadius = 2f;
+        [Range(0f, 90f)] public float swingDangerHalfAngle = 60f;
         
     }
 }

@@ -108,13 +108,14 @@ namespace Visuals.Managers
                         Group = windows[i].hitGroup, Start = s.Previous, End = s.Current, Radius = s.Radius,
                         From = s.From, To = s.To });
                 }
-                if (_sweeps.Count == 0) continue;
+                // A valid window can precede the next Update's Animator acknowledgement.
+                if (_sweeps.Count == 0 && !visual.UpperBodyAttackStarted) continue;
                 var config = animationVariantSettings;
                 bool trace = false;
 #if UNITY_EDITOR
                 trace = config.logManualZombieHits;
 #endif
-                _contacts.Resolve(actor, _sweeps, config.combatBodyRadius, config.combatBodyHeight,
+                _contacts.Resolve(actor, receiver.AttackSequence, _sweeps, config.combatBodyRadius, config.combatBodyHeight,
                     config.proneBodyHeight, trace, out var contact, out var segment);
 #if UNITY_EDITOR
                 if (draw && segment.Sequence != 0)

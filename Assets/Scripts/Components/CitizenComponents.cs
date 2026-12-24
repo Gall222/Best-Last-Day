@@ -43,7 +43,7 @@ namespace Components
     public enum ReactionFlags : byte
     {
         None = 0,
-        Victim = 1,
+        DangerousSwing = 1,
         Witness = 2,
         TerrifiedExpired = 4,
         EscapeUnavailable = 8,
@@ -179,11 +179,7 @@ namespace Components
         // Есть ли возможность отступить.
         public byte HasEscapeRoute;
         
-        // Зомби, который сейчас совершает нападение.
-        public Entity AttackingZombie;
-
-        // Является ли этот житель непосредственной жертвой.
-        public byte IsAttackVictim; // Existing attempt signal, not confirmation of damage.
+        public byte DangerousSwing;
         public DamageAwareness Damage;
         public byte SightInitialized;
         public float2 LastSeenThreatPosition;

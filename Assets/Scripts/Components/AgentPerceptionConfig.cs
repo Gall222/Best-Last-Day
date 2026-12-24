@@ -1,4 +1,4 @@
-﻿using Unity.Entities;
+using Unity.Entities;
 
 namespace Components
 {
@@ -39,5 +39,6 @@ namespace Components
         public float ObservePanicResistanceWeight;
         public float ObserveCourageWeight;
         public float WitnessAttackRadius;
+        public float SwingDangerRadius, SwingDangerCosine;
     }
 }

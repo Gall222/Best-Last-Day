@@ -1,4 +1,4 @@
-﻿
+
 using Components;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -22,7 +22,6 @@ namespace Systems
             var timers = SystemAPI.GetComponentLookup<CitizenEmotionTimer>(true);
             var movements = SystemAPI.GetComponentLookup<CitizenMovement>(true);
             var zombies = SystemAPI.GetComponentLookup<ZombieTag>(true);
-            var attacks = SystemAPI.GetComponentLookup<ZombieAttack>(true);
             var navigationLookup =
                 SystemAPI.GetComponentLookup<CitizenNavigation>(true);
             var transformLookup =
@@ -52,7 +51,7 @@ namespace Systems
                     {
                         Cooldown = math.max(0f, currentDecision.Cooldown - deltaTime),
                         Reactions = damaged ? ReactionFlags.Damaged :
-                            perceptionData.IsAttackVictim != 0 ? ReactionFlags.Victim :
+                            perceptionData.DangerousSwing != 0 ? ReactionFlags.DangerousSwing :
                             perceptionData.WitnessedAttack != 0 ? ReactionFlags.Witness : ReactionFlags.None
                     };
                     continue;
@@ -66,11 +65,7 @@ namespace Systems
                 bool hasThreat = perceptionData.HasThreat != 0 &&
                     zombies.HasComponent(perceptionData.Threat) && !SystemAPI.HasComponent<InsideBuilding>(perceptionData.Threat) &&
                     transformLookup.HasComponent(perceptionData.Threat);
-                Entity attacker = perceptionData.AttackingZombie;
-                bool witnessedAttack = perceptionData.WitnessedAttack != 0 &&
-                    zombies.HasComponent(attacker) && !SystemAPI.HasComponent<InsideBuilding>(attacker) && transformLookup.HasComponent(attacker) &&
-                    attacks.TryGetComponent(attacker, out var attack) &&
-                    (attack.State == ZombieAttackState.Starting || attack.State == ZombieAttackState.Attacking);
+                bool witnessedAttack = perceptionData.WitnessedAttack != 0 || perceptionData.DangerousSwing != 0;
                 if (!damaged && !hasThreat && !witnessedAttack)
                 {
                     // An active emotional period is owned by the state machine.
@@ -78,13 +73,13 @@ namespace Systems
                     continue;
                 }
 
-                bool isVictim = damaged || perceptionData.IsAttackVictim != 0;
+                bool isVictim = damaged || perceptionData.DangerousSwing != 0;
                 // Damage alone never authorizes tracking the source through a wall.
-                Entity perceivedTarget = hasThreat ? perceptionData.Threat : damaged ? Entity.Null : attacker;
+                Entity perceivedTarget = hasThreat ? perceptionData.Threat : Entity.Null;
                 bool inPanic = emotion == CitizenState.Panic;
                 bool terrified = emotion == CitizenState.Terrified;
                 // Capability only. No assumption that a route is available.
-                bool canFlee = (!damaged || panicConfigured) &&
+                bool canFlee = (!isVictim || panicConfigured) &&
                     navigationLookup.HasComponent(entity) && timers.HasComponent(entity) &&
                     transformLookup.HasComponent(entity) &&
                     movements.TryGetComponent(entity, out var movement) && movement.RunSpeed > 0f;
@@ -94,13 +89,13 @@ namespace Systems
                 var previous = currentDecision.Reactions;
                 var reactions = ReactionFlags.None;
                 if (damaged) reactions |= ReactionFlags.Damaged;
-                else if (isVictim) reactions |= ReactionFlags.Victim;
+                else if (isVictim) reactions |= ReactionFlags.DangerousSwing;
                 if (witnessedAttack && !isVictim) reactions |= ReactionFlags.Witness;
                 if (terrified && expired) reactions |= ReactionFlags.TerrifiedExpired;
                 if (!canFlee) reactions |= ReactionFlags.EscapeUnavailable;
 
                 bool changedTarget = perceivedTarget != currentDecision.Target;
-                bool urgent = perceptionData.Damage.Urgent || changedTarget || (reactions & ~previous) != 0 ||
+                bool urgent = perceptionData.Damage.Urgent || witnessedAttack || changedTarget || (reactions & ~previous) != 0 ||
                     (inPanic && expired) ||
                     (canFlee && (previous & ReactionFlags.EscapeUnavailable) != 0);
                 currentDecision.Reactions = reactions;
@@ -141,7 +136,7 @@ namespace Systems
                     config.PanicLowResistanceWeight +
                     proximity * config.PanicProximityWeight;
 
-                // Perception also marks the victim as a witness. Count one reaction.
+                // Immediate danger or damage takes priority over witness scoring.
                 if (witnessedAttack && !isVictim)
                 {
                     panicScore +=
@@ -223,8 +218,8 @@ namespace Systems
 
                 // Выбираем действие с наибольшей оценкой.
                 // A confirmed victim cannot passively observe, even on a zero-score tie.
-                AgentAction selectedAction = damaged ? AgentAction.Panic : AgentAction.Observe;
-                float bestScore = damaged ? panicScore : observeScore;
+                AgentAction selectedAction = isVictim ? AgentAction.Panic : AgentAction.Observe;
+                float bestScore = isVictim ? panicScore : observeScore;
 
                 if (panicScore > bestScore)
                 {
@@ -241,14 +236,14 @@ namespace Systems
                 if (selectedAction == AgentAction.Attack &&
                     (!meleeConfigured || !fighters.HasComponent(entity)))
                 {
-                    selectedAction = damaged || panicScore >= observeScore
+                    selectedAction = isVictim || panicScore >= observeScore
                         ? AgentAction.Panic
                         : AgentAction.Observe;
                 }
 
                 // At expiry, fight only if Attack wins. Otherwise retain the existing
                 // response to danger, including waiting when flight is unavailable.
-                if (damaged && selectedAction == AgentAction.Panic && !canFlee)
+                if ((damaged || witnessedAttack) && selectedAction == AgentAction.Panic && !canFlee)
                     selectedAction = AgentAction.Terrified;
                 else if ((inPanic || terrified) && selectedAction != AgentAction.Attack)
                     selectedAction = canFlee ? AgentAction.Panic : AgentAction.None;

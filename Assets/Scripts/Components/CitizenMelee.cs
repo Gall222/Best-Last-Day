@@ -19,7 +19,7 @@ namespace Components
         public MeleePhase Phase;
         public float Cooldown;
         public byte Moving;
-        public ulong WindowSequence;
+        public ulong WindowSequence, AttackId;
         public Entity HitTarget; // Contact recipient, independent of the approach target.
         public int HitWindowIndex, HitGroup;
         public Impact HitContact;

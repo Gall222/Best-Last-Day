@@ -98,7 +98,7 @@ namespace Systems.Zombie
 
                 healthLookup[targetEntity] = health;
                 stream.ValueRW.Publish(incidents, entity, targetEntity, Team.Infection, attackData.HitContact,
-                    sequence, attackData.HitGroup, before, health.Current);
+                    sequence, attackData.HitGroup, before, health.Current, attackData.AttackId);
 #if UNITY_EDITOR
                 if (manual && attackData.TraceHit)
                     LogApplied(entity, targetEntity, sequence, attackData.HitWindowIndex, attackData.HitGroup, health.Current);

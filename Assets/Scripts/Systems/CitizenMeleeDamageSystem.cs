@@ -55,7 +55,7 @@ namespace Systems
                 hp.Current = math.max(0f, hp.Current - config.Damage);
                 health[victim] = hp;
                 stream.ValueRW.Publish(incidents, entity, victim, Team.Survivors, swing.HitContact,
-                    swing.WindowSequence, swing.HitGroup, before, hp.Current);
+                    swing.WindowSequence, swing.HitGroup, before, hp.Current, swing.AttackId);
                 if (hp.Current > 0f && config.Damage > 0f && config.KnockdownChance > 0f)
                     swing.KnockdownVictim = victim;
             }

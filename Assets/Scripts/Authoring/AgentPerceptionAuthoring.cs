@@ -1,4 +1,4 @@
-﻿using Components;
+using Components;
 using Settings;
 using Unity.Entities;
 using UnityEngine;
@@ -88,6 +88,8 @@ namespace Authoring
                     ObservePanicResistanceWeight = authoring.settings.observePanicResistanceWeight,
                     ObserveCourageWeight = authoring.settings.observeCourageWeight,
                     WitnessAttackRadius = authoring.settings.witnessAttackRadius,
+                    SwingDangerRadius = authoring.settings.swingDangerRadius,
+                    SwingDangerCosine = Mathf.Cos(authoring.settings.swingDangerHalfAngle * Mathf.Deg2Rad),
                 });
             }
         }

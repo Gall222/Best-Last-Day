@@ -7,6 +7,11 @@ namespace Systems
     {
         internal const float FacingThreshold = 0.95f;
 
+        // Ground pursuit and attack start share the same horizontal boundary.
+        // Allow foot offsets within the lower hemisphere of the movement capsule.
+        internal static bool InGroundRange(float3 offset, float range, in MovementCapsule body) =>
+            math.lengthsq(offset.xz) <= range * range && math.abs(offset.y) <= body.Radius;
+
         // Navigation steered to the preceding sample. Allow continuous mouse movement
         // while the current aim is still within the accepted sector.
         internal static bool CaughtUp(float3 facing, float3 previous, float alignment)

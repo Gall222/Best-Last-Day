@@ -1,4 +1,4 @@
-﻿using Components;
+using Components;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -13,26 +13,41 @@ namespace Systems
         private const int SightGroups = 4;
         private int _group;
 
-        private struct Incident
+        private struct Observation : System.IEquatable<Observation>
         {
-            public Entity Attacker;
-            public float3 Origin;
-            public float3 VictimPosition;
+            public Entity Viewer, Source;
+            public ulong AttackId;
+            public bool Equals(Observation other) => Viewer == other.Viewer && AttackId == other.AttackId;
+            public override int GetHashCode() => Viewer.GetHashCode() ^ AttackId.GetHashCode();
         }
 
-        public void OnCreate(ref SystemState state) => CombatIncidentStream.Ensure(state.EntityManager);
+        private NativeHashSet<Observation> _seen;
+        private NativeList<Observation> _pending;
+
+        public void OnCreate(ref SystemState state)
+        {
+            CombatIncidentStream.Ensure(state.EntityManager);
+            _seen = new NativeHashSet<Observation>(1, Allocator.Persistent);
+            _pending = new NativeList<Observation>(Allocator.Persistent);
+        }
+
+        public void OnDestroy(ref SystemState state)
+        {
+            _seen.Dispose();
+            _pending.Dispose();
+        }
 
         public void OnUpdate(ref SystemState state)
         {
             if (!SystemAPI.TryGetSingleton<AgentPerceptionConfig>(out var config))
                 return;
 
-            var sight = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics)
+            bool hasPhysics = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics);
+            var sight = hasPhysics
                 ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true))
                 : default;
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
-            var attacks = SystemAPI.GetComponentLookup<ZombieAttack>(true);
-            var targets = SystemAPI.GetComponentLookup<InfectedTarget>(true);
+            var teams = SystemAPI.GetComponentLookup<CharacterTeam>(true);
             var states = SystemAPI.GetComponentLookup<CitizenStateComponent>(true);
             var bodies = SystemAPI.GetComponentLookup<KnockdownTarget>(true);
             var events = SystemAPI.GetSingletonBuffer<CombatIncident>();
@@ -56,29 +71,25 @@ namespace Systems
                 }
             }
             float radius = math.max(config.DetectionRadius, config.ForgetThreatRadius);
-            float witnessRadius = math.max(config.WitnessAttackRadius, config.DetectionRadius);
+            float witnessRadius = math.max(config.WitnessAttackRadius, config.SwingDangerRadius);
             float cellSize = math.max(Navigation.NeighborSpatialGrid.CellSize, radius);
             float incidentCellSize = math.max(Navigation.NeighborSpatialGrid.CellSize, witnessRadius);
 
             using var threats = new NativeParallelMultiHashMap<int2, Navigation.NeighborGridEntry>(1, Allocator.Temp);
-            using var incidents = new NativeParallelMultiHashMap<int2, Incident>(1, Allocator.Temp);
-            using var victims = new NativeHashMap<Entity, Entity>(1, Allocator.Temp);
+            using var incidents = events.IsEmpty ? default :
+                new NativeParallelMultiHashMap<int2, CombatIncident>(events.Length, Allocator.Temp);
+            for (int i = 0; i < events.Length; i++)
+            {
+                var entry = events[i];
+                incidents.Add(Navigation.NeighborSpatialGrid.GetCell(entry.Contact.Origin.xz, incidentCellSize), entry);
+            }
+
             foreach (var (transform, zombie) in SystemAPI.Query<RefRO<LocalTransform>>()
                          .WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 var origin = transform.ValueRO.Position;
                 threats.Add(Navigation.NeighborSpatialGrid.GetCell(origin.xz, cellSize),
                     new Navigation.NeighborGridEntry { Entity = zombie, Position = origin });
-
-                if (!attacks.TryGetComponent(zombie, out var attack) || attack.State == ZombieAttackState.None ||
-                    !targets.TryGetComponent(zombie, out var target) ||
-                    SystemAPI.HasComponent<InsideBuilding>(target.Target) ||
-                    !positions.TryGetComponent(target.Target, out var victim))
-                    continue;
-
-                victims.TryAdd(target.Target, zombie);
-                incidents.Add(Navigation.NeighborSpatialGrid.GetCell(victim.Position.xz, incidentCellSize),
-                    new Incident { Attacker = zombie, Origin = origin, VictimPosition = victim.Position });
             }
 
             _group = (_group + 1) % SightGroups;
@@ -96,26 +107,17 @@ namespace Systems
                 }
                 if (data.HasThreatSighting != 0)
                     data.ThreatSightAge += SystemAPI.Time.DeltaTime;
-                bool direct = victims.TryGetValue(citizen, out var attacker);
-                // Direct attacks and their end bypass the staggered visual scan.
-                if (!data.Damage.Urgent && data.SightInitialized != 0 && citizen.Index % SightGroups != _group &&
-                    direct == (data.IsAttackVictim != 0))
-                {
-                    if (direct)
-                        data.AttackingZombie = attacker;
-                    continue;
-                }
+                var position = transform.ValueRO.Position;
+                data.DangerousSwing = data.WitnessedAttack = 0;
+                if (hasPhysics && incidents.IsCreated && teams.TryGetComponent(citizen, out var team) && team.Value != Team.None)
+                    Observe(ref data, citizen, team.Value, position, incidentCellSize, config, incidents, sight);
+
+                if (!data.Damage.Urgent && data.DangerousSwing == 0 && data.SightInitialized != 0 &&
+                    citizen.Index % SightGroups != _group) continue;
 
                 data.SightInitialized = 1;
-                var position = transform.ValueRO.Position;
                 ScanThreats(ref data, position, cellSize, config, threats, sight);
-                data.IsAttackVictim = (byte)(direct ? 1 : 0);
-                data.AttackingZombie = direct ? attacker : FindIncident(position, incidentCellSize,
-                    witnessRadius * witnessRadius, incidents, sight);
-                data.WitnessedAttack = (byte)(data.AttackingZombie != Entity.Null ? 1 : 0);
-
-                // Direct victim notifications can bypass sight. Only snapshot a confirmed sighting.
-                Entity seen = data.HasThreat != 0 ? data.Threat : direct ? Entity.Null : data.AttackingZombie;
+                Entity seen = data.Threat;
                 if (seen != Entity.Null)
                 {
                     data.LastSeenThreatPosition = positions[seen].Position.xz;
@@ -123,7 +125,21 @@ namespace Systems
                     data.HasThreatSighting = 1;
                 }
             }
-            if (!events.IsEmpty) events.Clear();
+            if (events.IsEmpty) return;
+            events.Clear();
+            // Retain only pending attempt/impact pairs. Cleanup follows delivery, including final-frame hits.
+            var infected = SystemAPI.GetComponentLookup<ZombieAttack>(true);
+            var humans = SystemAPI.GetComponentLookup<CitizenMelee>(true);
+            for (int i = _pending.Length - 1; i >= 0; i--)
+            {
+                var key = _pending[i];
+                if ((infected.TryGetComponent(key.Source, out var attack) && attack.AttackId == key.AttackId &&
+                     attack.HitApplied == 0 && (attack.HitPending != 0 || attack.WindowSequence != 0)) ||
+                    (humans.TryGetComponent(key.Source, out var swing) && swing.AttackId == key.AttackId &&
+                     swing.HitConsumed == 0 && swing.WindowSequence != 0)) continue;
+                _seen.Remove(key);
+                _pending.RemoveAtSwapBack(i);
+            }
         }
 
         private static void ScanThreats(ref AgentPerception data, float3 position, float cellSize,
@@ -162,22 +178,46 @@ namespace Systems
             data.ThreatDistance = nearest == Entity.Null ? float.MaxValue : math.sqrt(nearestSq);
         }
 
-        private static Entity FindIncident(float3 position, float cellSize, float rangeSq,
-            in NativeParallelMultiHashMap<int2, Incident> grid, in LineOfSight sight)
+        private void Observe(ref AgentPerception data, Entity viewer, Team team, float3 position, float cellSize,
+            in AgentPerceptionConfig config, in NativeParallelMultiHashMap<int2, CombatIncident> grid,
+            in LineOfSight sight)
         {
-            if (grid.IsEmpty)
-                return Entity.Null;
-
             var center = Navigation.NeighborSpatialGrid.GetCell(position.xz, cellSize);
             for (int x = -1; x <= 1; x++)
             for (int z = -1; z <= 1; z++)
+            foreach (var entry in grid.GetValuesForKey(center + new int2(x, z)))
             {
-                foreach (var incident in grid.GetValuesForKey(center + new int2(x, z)))
-                    if (math.distancesq(position, incident.VictimPosition) <= rangeSq &&
-                        sight.Visible(position, incident.Origin) && sight.Visible(position, incident.VictimPosition))
-                        return incident.Attacker;
+                if (entry.SourceTeam == Team.None || entry.SourceTeam == team ||
+                    entry.Source == viewer || entry.Victim == viewer) continue;
+                var key = new Observation { Viewer = viewer, Source = entry.Source, AttackId = entry.AttackId };
+                bool attempt = entry.Kind == CombatIncidentKind.Attempt;
+                if (!attempt && _seen.Contains(key)) continue;
+
+                float3 delta = position - entry.Contact.Origin;
+                float distanceSq = math.lengthsq(delta);
+                float rangeSq = config.WitnessAttackRadius * config.WitnessAttackRadius;
+                bool danger = attempt && distanceSq <= config.SwingDangerRadius * config.SwingDangerRadius &&
+                    math.dot(math.normalizesafe(delta.xz), math.normalizesafe(entry.Contact.Direction.xz))
+                    >= config.SwingDangerCosine;
+                if (!danger && distanceSq > rangeSq) continue;
+                if (!attempt && math.distancesq(position, entry.Contact.Position) > rangeSq) continue;
+                if (!sight.Visible(position, entry.Contact.Origin) ||
+                    (!attempt && !sight.VisiblePoint(position, entry.Contact.Position))) continue;
+
+                if (attempt)
+                {
+                    if (!_seen.Add(key)) continue;
+                    _pending.Add(key);
+                }
+                if (danger) data.DangerousSwing = 1;
+                else data.WitnessedAttack = 1;
+                if (data.HasThreat == 0)
+                {
+                    data.LastSeenThreatPosition = entry.Contact.Origin.xz;
+                    data.ThreatSightAge = 0f;
+                    data.HasThreatSighting = 1;
+                }
             }
-            return Entity.Null;
         }
     }
 }

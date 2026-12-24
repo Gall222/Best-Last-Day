@@ -45,7 +45,9 @@ namespace Systems.State
                 bool terrified = currentState == CitizenState.Terrified;
                 ref var mode = ref life.ValueRW.Value;
                 bool damaged = (currentDecision.Reactions & ReactionFlags.Damaged) != 0;
-                if (damaged || (currentDecision.Reactions & (ReactionFlags.Victim | ReactionFlags.Witness)) != 0)
+                bool incident = damaged || (currentDecision.Reactions &
+                    (ReactionFlags.DangerousSwing | ReactionFlags.Witness)) != 0;
+                if (incident)
                     EnterSurvival(entity, ref mode, currentState, ref navigationLookup);
 
                 bool finishing = fighters.TryGetComponent(entity, out var swing) && swing.FinishBeforeAI;
@@ -99,7 +101,7 @@ namespace Systems.State
                             continue;
 
                         bool threatened = IsValidTarget(currentDecision.Target, ref transformLookup);
-                        if ((damaged || threatened) && wantsPanic)
+                        if ((incident || threatened) && wantsPanic)
                         {
                             EnterSurvival(entity, ref mode, currentState, ref navigationLookup);
                             BeginPeriod(entity, CitizenState.Panic, ref currentState, panicConfig,

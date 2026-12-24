@@ -302,9 +302,9 @@ namespace Systems.Navigation
                     continue;
 
                 float3 start = transform.ValueRO.Position;
-                float3 direction = destination.Position - start;
-                direction.y = 0f;
-                if (math.lengthsq(direction) <= meleeConfig.Range * meleeConfig.Range)
+                float3 offset = destination.Position - start;
+                float3 direction = new float3(offset.x, 0f, offset.z);
+                if (MeleeGeometry.InGroundRange(offset, meleeConfig.Range, obstacleProbe.Geometry))
                 {
                     if (math.lengthsq(direction) > math.EPSILON)
                     {

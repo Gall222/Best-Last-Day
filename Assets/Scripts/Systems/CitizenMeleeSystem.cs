@@ -115,7 +115,7 @@ namespace Systems
             in MovementObstacleProbe probe)
         {
             float3 offset = target - origin;
-            return math.lengthsq(offset) <= range * range &&
+            return MeleeGeometry.InGroundRange(offset, range, probe.Geometry) &&
                    MeleeGeometry.ClearSector(origin, facing, offset.xz, probe);
         }
     }

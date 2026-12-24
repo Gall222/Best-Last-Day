@@ -3,9 +3,9 @@ using Unity.Mathematics;
 
 namespace Components
 {
-    public enum CombatIncidentKind : byte { Damage }
+    public enum CombatIncidentKind : byte { Damage, Attempt }
 
-    // Captured at contact, before movement and the damage pass can change either transform.
+    // Snapshot at launch or contact. Position is the world-space contact point for damage only.
     public struct Impact
     {
         public float3 Origin, Position, Direction;
@@ -13,7 +13,7 @@ namespace Components
 
     public struct CombatIncident : IBufferElementData
     {
-        public ulong Id, AttackSequence;
+        public ulong Id, AttackId, AttackSequence;
         public Entity Source, Victim;
         public Team SourceTeam;
         public CombatIncidentKind Kind;
@@ -36,13 +36,27 @@ namespace Components
             em.AddBuffer<CombatIncident>(entity);
         }
 
-        public void Publish(DynamicBuffer<CombatIncident> buffer, Entity source, Entity victim,
-            Team team, in Impact contact, ulong sequence, int group, float before, float after)
+        // The attempt's world-local ID stays on the ECS swing across visual rebindings.
+        public ulong Attempt(DynamicBuffer<CombatIncident> buffer, Entity source, Team team,
+            float3 origin, float3 direction, ulong sequence)
         {
-            if (!(after < before)) return;
+            ulong id = ++lastId;
             buffer.Add(new CombatIncident
             {
-                Id = ++lastId, Source = source, Victim = victim, SourceTeam = team,
+                Id = id, AttackId = id, AttackSequence = sequence, Source = source, SourceTeam = team,
+                Kind = CombatIncidentKind.Attempt, Contact = new Impact { Origin = origin, Direction = direction }
+            });
+            return id;
+        }
+
+        public void Publish(DynamicBuffer<CombatIncident> buffer, Entity source, Entity victim,
+            Team team, in Impact contact, ulong sequence, int group, float before, float after, ulong attackId = 0)
+        {
+            if (!(after < before)) return;
+            ulong id = ++lastId;
+            buffer.Add(new CombatIncident
+            {
+                Id = id, AttackId = attackId == 0 ? id : attackId, Source = source, Victim = victim, SourceTeam = team,
                 Kind = CombatIncidentKind.Damage, Contact = contact,
                 AttackSequence = sequence, HitGroup = group, Damage = before - after
             });

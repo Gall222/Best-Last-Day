@@ -141,7 +141,7 @@ namespace Systems
             return victim != Entity.Null;
         }
 
-        internal void Resolve(Entity actor, List<MeleeSweep> sweeps, float radius, float height,
+        internal void Resolve(Entity actor, ulong visualSequence, List<MeleeSweep> sweeps, float radius, float height,
             float proneHeight, bool trace, out MeleeContact best, out MeleeSweep chosen)
         {
             best = default;
@@ -178,7 +178,30 @@ namespace Systems
             }
             else return;
 
-            if (sequence == 0) return;
+            if (sequence == 0 || sequence != visualSequence) return;
+            bool infected = side == Team.Infection;
+            if ((infected ? attack.AttackId : swing.AttackId) == 0)
+            {
+                if (!current.TryGetValue(actor, out var feet) || !Alive(actor, side)) return;
+                float3 forward = math.forward(em.GetComponentData<LocalTransform>(actor).Rotation);
+                float3 direction = infected
+                    ? (attack.Manual ? attack.ManualDirection : forward)
+                    : (swing.Manual ? swing.ManualDirection : forward);
+                var stream = SystemAPI.GetSingletonRW<CombatIncidentStream>();
+                ulong id = stream.ValueRW.Attempt(SystemAPI.GetSingletonBuffer<CombatIncident>(),
+                    actor, side, feet, direction, sequence);
+                if (infected)
+                {
+                    attack.AttackId = id;
+                    em.SetComponentData(actor, attack);
+                }
+                else
+                {
+                    swing.AttackId = id;
+                    em.SetComponentData(actor, swing);
+                }
+            }
+            if (sweeps.Count == 0) return;
             if (consumed)
             {
 #if UNITY_EDITOR
