@@ -10,6 +10,7 @@ namespace Systems.Zombie
     public static class InfectedTargetFinder
     {
         internal static Entity FindNearest(
+            Entity viewer,
             float3 position,
             float searchRadius,
             in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid,
@@ -65,7 +66,7 @@ namespace Systems.Zombie
                         );
 
                         if (distanceSq >= nearestDistanceSq || IsExcluded(candidate, exclusions) ||
-                            !sight.Visible(position, entry.Position))
+                            !sight.Visible(viewer, candidate))
                             continue;
 
                         nearestDistanceSq = distanceSq;

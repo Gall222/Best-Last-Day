@@ -15,6 +15,8 @@ namespace Systems
     public partial struct BuildingAccessSystem : ISystem
     {
         private const float FacingDot = 0.99f;
+        // Only the approach marker is authored at ground level.
+        private const float EntranceSightHeight = 1.5f;
         private EntityQuery _residents;
         private EntityQuery _street;
 
@@ -91,7 +93,8 @@ namespace Systems
                 }
 
                 CloseBehindHuman(em, plan.TargetEntrance);
-                arrivals.Add(new Arrival { Entrance = plan.TargetEntrance, Position = position, Approach = door.ApproachPoint });
+                arrivals.Add(new Arrival { Entrance = plan.TargetEntrance, Position = position,
+                    Resident = entity, Approach = door.ApproachPoint });
                 commands.AddComponent(entity, new InsideBuilding { Building = door.Building, Entrance = plan.TargetEntrance });
                 plan = default;
                 ClearStreetState(em, entity, commands);
@@ -170,6 +173,7 @@ namespace Systems
         private struct Arrival
         {
             public Entity Entrance;
+            public Entity Resident;
             public float3 Position;
             public float3 Approach;
         }
@@ -187,7 +191,8 @@ namespace Systems
             NativeList<Arrival> arrivals, in CollisionWorld world)
         {
             var em = state.EntityManager;
-            var sight = new LineOfSight(world, SystemAPI.GetComponentLookup<SightTransparent>(true));
+            var sight = new LineOfSight(world, SystemAPI.GetComponentLookup<SightTransparent>(true),
+                    SystemAPI.GetComponentLookup<LocalTransform>(true), SystemAPI.GetComponentLookup<CharacterBody>(true));
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             SystemAPI.TryGetSingleton<ZombieVirusConfig>(out var virus);
             float radius = virus.EffectiveDetectionRadius;
@@ -207,8 +212,8 @@ namespace Systems
                     float distance = math.distancesq(position.xz, arrival.Position.xz);
                     if (distance >= nearest ||
                         math.distancesq(position.xz, arrival.Approach.xz) >= radiusSq ||
-                        !sight.Visible(position, arrival.Position) ||
-                        !sight.Visible(position, arrival.Approach))
+                        !sight.Visible(entity, arrival.Resident) ||
+                        !sight.VisiblePoint(entity, arrival.Approach + math.up() * EntranceSightHeight))
                         continue;
                     nearest = distance;
                     target.ValueRW.WitnessedEntrance = arrival.Entrance;

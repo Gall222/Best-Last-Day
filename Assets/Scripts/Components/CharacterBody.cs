@@ -14,6 +14,18 @@ namespace Components
         public float3 LocalB;
         [Min(0f)] public float Radius;
 
+        // Prone shapes are authored with the head towards local +Z.
+        public readonly CapsuleShape ForFall(LyingPose pose)
+        {
+            var shape = this;
+            if (pose == LyingPose.Back)
+            {
+                shape.LocalA.z = -shape.LocalA.z;
+                shape.LocalB.z = -shape.LocalB.z;
+            }
+            return shape;
+        }
+
         public readonly void ToWorld(in LocalTransform root, out float3 a, out float3 b, out float radius)
         {
             a = root.TransformPoint(LocalA);

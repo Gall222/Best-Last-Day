@@ -25,11 +25,10 @@ namespace Systems
         public readonly float Radius;
         public float Height => Top.y - Bottom.y + 2f * Radius;
 
-        public MeleeBody(in CharacterBody body, BodyState posture, in LocalTransform root)
+        public MeleeBody(in CharacterBody body, in KnockdownTarget posture, in LocalTransform root)
         {
-            var shape = posture == BodyState.Lying ? body.ProneCombat : body.Combat;
+            var shape = posture.State == BodyState.Lying ? body.ProneCombat.ForFall(posture.LyingPose) : body.Combat;
             shape.ToWorld(root, out var a, out var b, out Radius);
-            // Supported shapes have vertical axes (including a zero-length axis).
             Bottom = a.y <= b.y ? a : b;
             Top = a.y <= b.y ? b : a;
         }
@@ -47,17 +46,24 @@ namespace Systems
             float3 v = b - a;
             float radius = body.Radius;
             float r = radius + sweep.Radius;
-            const float low = 0f;
-            float high = body.Top.y - body.Bottom.y;
-            float3 nearest = math.up() * math.clamp(a.y, low, high);
+            float3 segment = body.Top - body.Bottom;
+            bool vertical = segment.x == 0f && segment.z == 0f;
+            float length = vertical ? segment.y : math.length(segment);
+            float3 axis = vertical ? math.up() : segment / length;
+            float along = vertical ? a.y : math.dot(a, axis);
+            float3 nearest = axis * math.clamp(along, 0f, length);
             float t = 0f;
             if (math.distancesq(a, nearest) > r * r)
             {
-                float side = Entry(new float3(a.x, 0, a.z), new float3(v.x, 0, v.z), r);
-                float y = a.y + side * v.y;
-                t = y >= low && y <= high ? side : 2f;
-                t = math.min(t, Entry(a - math.up() * low, v, r));
-                t = math.min(t, Entry(a - math.up() * high, v, r));
+                // Project onto the plane normal to the axis. Vertical bodies retain the XZ fast path.
+                float slope = vertical ? v.y : math.dot(v, axis);
+                float side = vertical
+                    ? Entry(new float3(a.x, 0, a.z), new float3(v.x, 0, v.z), r)
+                    : Entry(a - axis * along, v - axis * slope, r);
+                float h = along + side * slope;
+                t = h >= 0f && h <= length ? side : 2f;
+                t = math.min(t, Entry(a, v, r));
+                t = math.min(t, Entry(a - segment, v, r));
                 if (t > 1f) return false;
             }
 
@@ -66,8 +72,9 @@ namespace Systems
             float3 root = math.lerp(previousBottom, body.Bottom, contact.Time);
             contact.BodyRadius = radius;
             contact.Bottom = root;
-            contact.Top = root + math.up() * high;
-            contact.Axis = root + math.up() * math.clamp(contact.Center.y - root.y, low, high);
+            contact.Top = root + segment;
+            float projection = vertical ? contact.Center.y - root.y : math.dot(contact.Center - root, axis);
+            contact.Axis = root + axis * math.clamp(projection, 0f, length);
             float3 delta = contact.Center - contact.Axis;
             contact.Point = contact.Axis + math.normalizesafe(delta) * math.min(radius, math.length(delta));
             return true;

@@ -155,6 +155,7 @@ public sealed class StrategyCameraController : MonoBehaviour
             _world.EntityManager.HasComponent<LocalTransform>(_subject))
             _lastPosition = _world.EntityManager.GetComponentData<LocalTransform>(_subject).Position;
         if (subject != Entity.Null && (!world.EntityManager.HasComponent<LocalTransform>(subject) ||
+            !world.EntityManager.HasComponent<CharacterBody>(subject) ||
             !world.EntityManager.HasComponent<CharacterInput>(subject) ||
             system.Available(subject, out _) != CharacterControlSystem.Action.Release))
             subject = Entity.Null;
@@ -251,7 +252,8 @@ public sealed class StrategyCameraController : MonoBehaviour
             {
                 IsAiming = _focused && _world.EntityManager.GetComponentData<CharacterInput>(_subject).AimHeld &&
                     _world.EntityManager.GetComponentData<CharacterMotion>(_subject).Aiming;
-                var pose = thirdPerson.Evaluate(_lastPosition, dt, _camera, physics.CollisionWorld, _subject, IsAiming);
+                var pose = thirdPerson.Evaluate(_world.EntityManager.GetComponentData<LocalTransform>(_subject),
+                    _world.EntityManager.GetComponentData<CharacterBody>(_subject), dt, _camera, physics.CollisionWorld, _subject, IsAiming);
                 transform.SetPositionAndRotation(pose.position, pose.rotation);
             }
             return;

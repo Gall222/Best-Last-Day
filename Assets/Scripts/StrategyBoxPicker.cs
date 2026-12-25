@@ -29,7 +29,7 @@ internal struct StrategyBoxPicker
         !em.HasComponent<InsideBuilding>(e);
 
     internal static bool Collect(World world, Camera camera, CitizenVisualManager visuals,
-        in PhysicsWorldSingleton physics, CharacterPickVolume volume, Vector2 start, Vector2 end, List<Entity> result)
+        in PhysicsWorldSingleton physics, Vector2 start, Vector2 end, List<Entity> result)
     {
         var em = world.EntityManager;
         using var players = em.CreateEntityQuery(ComponentType.ReadOnly<LocalPlayer>());
@@ -43,20 +43,18 @@ internal struct StrategyBoxPicker
         result.Clear();
         if (visuals)
         {
-            foreach (var (e, root) in visuals.VisibleCharacters(world))
+            foreach (var (e, _) in visuals.VisibleCharacters(world))
             {
                 if (!em.HasComponent<CitizenAppearance>(e) || !em.HasComponent<CitizenStateComponent>(e) ||
-                    !em.HasComponent<KnockdownTarget>(e)) continue;
-                var body = em.GetComponentData<KnockdownTarget>(e);
-                volume.Segment(root.position, root, body, out var feet, out var axis, out float length);
-                Vector3 middle = feet + axis * (length * 0.5f);
+                    !CharacterPickVolume.TryGet(em, e, out var volume)) continue;
+                Vector3 middle = (volume.Start + volume.End) * 0.5f;
                 if (!picker.Project(middle, out var pixel)) continue;
                 bool infected = LiveAlly(em, e);
                 bool survivor = em.HasComponent<CharacterTeam>(e) &&
                     em.GetComponentData<CharacterTeam>(e).Value == Team.Survivors &&
                     em.HasComponent<CitizenHealth>(e) && em.GetComponentData<CitizenHealth>(e).Current > 0 &&
                     em.GetComponentData<CitizenStateComponent>(e).Value != CitizenState.Dead;
-                if (!picker.Visible(middle) && !picker.Visible(feet + axis * length) && !picker.Visible(feet))
+                if (!picker.Visible(middle) && !picker.Visible(volume.End) && !picker.Visible(volume.Start))
                     continue;
                 if (infected && player.Team == Team.Infection) result.Add(e);
                 else picker.Consider(e, survivor ? 0 : infected ? 1 : 2, pixel);

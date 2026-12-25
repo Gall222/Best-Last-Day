@@ -1,42 +1,44 @@
 using Components;
+using Unity.Entities;
+using Unity.Transforms;
 using UnityEngine;
 
 namespace Visuals
 {
-    // A capsule in visual space. Its dimensions are independent of movement and knockdown.
     internal readonly struct CharacterPickVolume
     {
+        internal readonly Vector3 Start, End;
         private readonly float _radius;
-        private readonly float _height;
-        private readonly float _length;
 
-        public CharacterPickVolume(float radius, float height, float length)
+        private CharacterPickVolume(in LocalTransform root, in CharacterBody profile, in KnockdownTarget body)
         {
-            _radius = radius;
-            _height = height;
-            _length = length;
+            var shape = body.State == BodyState.Lying ? profile.PronePick.ForFall(body.LyingPose) : profile.Pick;
+            shape.ToWorld(root, out var a, out var b, out _radius);
+            Start = a;
+            End = b;
         }
 
-        public bool MayHit(Ray ray, Vector3 feet, float limit)
+        internal static bool TryGet(EntityManager em, Entity entity, out CharacterPickVolume volume)
         {
-            float t = Mathf.Clamp(Vector3.Dot(feet - ray.origin, ray.direction), 0f, limit);
-            float reach = Mathf.Max(_height, _length) + _radius;
-            return (ray.GetPoint(t) - feet).sqrMagnitude <= reach * reach;
+            volume = default;
+            if (!em.HasComponent<CharacterBody>(entity) || !em.HasComponent<LocalTransform>(entity) ||
+                !em.HasComponent<KnockdownTarget>(entity) || em.HasComponent<InsideBuilding>(entity))
+                return false;
+            volume = new CharacterPickVolume(em.GetComponentData<LocalTransform>(entity),
+                em.GetComponentData<CharacterBody>(entity), em.GetComponentData<KnockdownTarget>(entity));
+            return true;
         }
 
-        internal void Segment(Vector3 feet, UnityEngine.Transform root, in KnockdownTarget body,
-            out Vector3 start, out Vector3 axis, out float length)
+        public float Distance(Ray ray, float limit)
         {
-            bool prone = body.State == BodyState.Lying;
-            axis = prone ? root.forward * (body.LyingPose == LyingPose.Front ? 1f : -1f) : Vector3.up;
-            start = feet + Vector3.up * _radius;
-            length = Mathf.Max(0f, (prone ? _length : _height) - 2f * _radius);
-        }
-
-        public float Distance(Ray ray, Vector3 feet, UnityEngine.Transform root, in KnockdownTarget body)
-        {
-            Segment(feet, root, body, out var start, out var axis, out float length);
-            Vector3 offset = ray.origin - start;
+            Vector3 offset = ray.origin - Start;
+            Vector3 segment = End - Start;
+            float length = segment.magnitude;
+            float tClosest = Mathf.Clamp(-Vector3.Dot(offset, ray.direction), 0f, limit);
+            float reach = length + _radius;
+            if ((offset + ray.direction * tClosest).sqrMagnitude > reach * reach)
+                return float.PositiveInfinity;
+            Vector3 axis = length > 0f ? segment / length : Vector3.up;
             float along = Vector3.Dot(offset, axis);
             float slope = Vector3.Dot(ray.direction, axis);
             float radiusSq = _radius * _radius;

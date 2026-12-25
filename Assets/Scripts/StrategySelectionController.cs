@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
-using Visuals;
+using Unity.Transforms;
 using Visuals.Managers;
 using Ray = UnityEngine.Ray;
 using Material = UnityEngine.Material;
@@ -21,13 +21,7 @@ public sealed class StrategySelectionController : MonoBehaviour
 {
     [SerializeField] private CitizenVisualManager visuals;
 
-    [Header("Character selection volumes (metres)")]
-    [SerializeField, Min(0.01f)] private float pickRadius = 0.35f;
-    [SerializeField, Min(0.02f)] private float standingHeight = 1.8f;
-    [SerializeField, Min(0.02f)] private float lyingLength = 1.8f;
-
     [Header("Selection marker")]
-    [SerializeField, Min(0.01f)] private float characterRingRadius = 0.55f;
     [SerializeField, Range(8, 128)] private int ringSegments = 40;
     [SerializeField, Min(0.001f)] private float lineWidth = 0.06f;
     [Tooltip("Минимальная мировая высота покрытия под индикатором до добавления Ground Offset.")]
@@ -116,8 +110,6 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     private void OnValidate()
     {
-        standingHeight = Mathf.Max(standingHeight, 2f * pickRadius);
-        lyingLength = Mathf.Max(lyingLength, 2f * pickRadius);
         _circle = null;
         _geometryDirty = true;
     }
@@ -251,8 +243,7 @@ public sealed class StrategySelectionController : MonoBehaviour
         if (box)
         {
             if (!TryPhysics(world, out var physics)) return;
-            var volume = new CharacterPickVolume(pickRadius, standingHeight, lyingLength);
-            if (StrategyBoxPicker.Collect(world, _camera, visuals, physics, volume, _start, pixel, _selected))
+            if (StrategyBoxPicker.Collect(world, _camera, visuals, physics, _start, pixel, _selected))
                 Publish(world, _selected.Count > 1);
         }
         else
@@ -286,8 +277,7 @@ public sealed class StrategySelectionController : MonoBehaviour
 
         if (visuals)
         {
-            var volume = new CharacterPickVolume(pickRadius, standingHeight, lyingLength);
-            var person = visuals.PickCharacter(world, ray, range, volume);
+            var person = visuals.PickCharacter(world, ray, range);
             if (person != Entity.Null) result = person;
         }
         if (result == Entity.Null) ClearSelection();
@@ -308,7 +298,8 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     private void UpdateMarker()
     {
-        bool building = SelectedWorld.EntityManager.HasComponent<Building>(SelectedEntity);
+        var em = SelectedWorld.EntityManager;
+        bool building = em.HasComponent<Building>(SelectedEntity);
         if (_geometryDirty)
         {
             _line.enabled = false;
@@ -326,7 +317,7 @@ public sealed class StrategySelectionController : MonoBehaviour
                     for (int j = 0; j < ringSegments; j++)
                     {
                         float angle = j * 2f * Mathf.PI / ringSegments;
-                        _circle[j] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * characterRingRadius;
+                        _circle[j] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                     }
                     foreach (var ring in _rings) ConfigureRing(ring);
                 }
@@ -344,11 +335,18 @@ public sealed class StrategySelectionController : MonoBehaviour
         for (int i = 0; i < _selected.Count; i++)
         {
             var line = i == 0 ? _line : _rings[i - 1];
-            if (!visuals || !visuals.TryGetVisibleTransform(SelectedWorld, _selected[i], out var root))
+            if (!em.HasComponent<CharacterBody>(_selected[i]) || !em.HasComponent<LocalTransform>(_selected[i]) ||
+                !visuals || !visuals.TryGetVisibleTransform(SelectedWorld, _selected[i], out var root))
             {
                 line.enabled = false;
                 continue;
             }
+            float radius = em.GetComponentData<CharacterBody>(_selected[i]).RingRadius *
+                math.abs(em.GetComponentData<LocalTransform>(_selected[i]).Scale);
+            // Scale only the vertices. Width and the shared building renderer stay independent.
+            if (line.GetPosition(0).x != radius)
+                for (int j = 0; j < _circle.Length; j++)
+                    line.SetPosition(j, _circle[j] * radius);
             line.transform.SetPositionAndRotation(MarkerPosition(root.position), Quaternion.identity);
             line.enabled = true;
         }

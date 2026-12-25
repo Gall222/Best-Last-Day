@@ -44,7 +44,8 @@ namespace Systems
 
             bool hasPhysics = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics);
             var sight = hasPhysics
-                ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true))
+                ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true),
+                    SystemAPI.GetComponentLookup<LocalTransform>(true), SystemAPI.GetComponentLookup<CharacterBody>(true))
                 : default;
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
             var teams = SystemAPI.GetComponentLookup<CharacterTeam>(true);
@@ -116,7 +117,7 @@ namespace Systems
                     citizen.Index % SightGroups != _group) continue;
 
                 data.SightInitialized = 1;
-                ScanThreats(ref data, position, cellSize, config, threats, sight);
+                ScanThreats(ref data, citizen, position, cellSize, config, threats, sight);
                 Entity seen = data.Threat;
                 if (seen != Entity.Null)
                 {
@@ -142,7 +143,7 @@ namespace Systems
             }
         }
 
-        private static void ScanThreats(ref AgentPerception data, float3 position, float cellSize,
+        private static void ScanThreats(ref AgentPerception data, Entity viewer, float3 position, float cellSize,
             in AgentPerceptionConfig config, in NativeParallelMultiHashMap<int2, Navigation.NeighborGridEntry> grid,
             in LineOfSight sight)
         {
@@ -160,7 +161,7 @@ namespace Systems
                     float distanceSq = math.distancesq(position, entry.Position);
                     if (distanceSq > detectSq && (entry.Entity != data.Threat || distanceSq > retainSq))
                         continue;
-                    if (!sight.Visible(position, entry.Position))
+                    if (!sight.Visible(viewer, entry.Entity))
                         continue;
 
                     if (distanceSq <= detectSq)
@@ -201,8 +202,8 @@ namespace Systems
                     >= config.SwingDangerCosine;
                 if (!danger && distanceSq > rangeSq) continue;
                 if (!attempt && math.distancesq(position, entry.Contact.Position) > rangeSq) continue;
-                if (!sight.Visible(position, entry.Contact.Origin) ||
-                    (!attempt && !sight.VisiblePoint(position, entry.Contact.Position))) continue;
+                if (!sight.VisiblePoint(viewer, entry.Contact.SourceSightPoint) ||
+                    (!attempt && !sight.VisiblePoint(viewer, entry.Contact.Position))) continue;
 
                 if (attempt)
                 {

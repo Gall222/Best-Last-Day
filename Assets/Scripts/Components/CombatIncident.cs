@@ -9,6 +9,7 @@ namespace Components
     public struct Impact
     {
         public float3 Origin, Position, Direction;
+        public float3 SourceSightPoint;
     }
 
     public struct CombatIncident : IBufferElementData
@@ -38,13 +39,13 @@ namespace Components
 
         // The attempt's world-local ID stays on the ECS swing across visual rebindings.
         public ulong Attempt(DynamicBuffer<CombatIncident> buffer, Entity source, Team team,
-            float3 origin, float3 direction, ulong sequence)
+            float3 origin, float3 sourceSightPoint, float3 direction, ulong sequence)
         {
             ulong id = ++lastId;
             buffer.Add(new CombatIncident
             {
                 Id = id, AttackId = id, AttackSequence = sequence, Source = source, SourceTeam = team,
-                Kind = CombatIncidentKind.Attempt, Contact = new Impact { Origin = origin, Direction = direction }
+                Kind = CombatIncidentKind.Attempt, Contact = new Impact { Origin = origin, SourceSightPoint = sourceSightPoint, Direction = direction }
             });
             return id;
         }

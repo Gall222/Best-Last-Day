@@ -52,7 +52,8 @@ namespace Systems.Zombie
                 SystemAPI.GetComponentLookup<CitizenHealth>(true);
 
             var sight = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics)
-                ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true))
+                ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true),
+                    SystemAPI.GetComponentLookup<LocalTransform>(true), SystemAPI.GetComponentLookup<CharacterBody>(true))
                 : default;
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
             float exclusionDuration = config.Movement.ExclusionDuration > 0f
@@ -99,7 +100,7 @@ namespace Systems.Zombie
                     else if (!scan || locked || escaping || blocked)
                     {
                         float distanceSq = math.distancesq(origin.xz, destination.Position.xz);
-                        visible = distanceSq < radius * radius && sight.Visible(origin, destination.Position);
+                        visible = distanceSq < radius * radius && sight.Visible(entity, victim);
                         if (visible && scan && !locked && blocked &&
                             distanceSq > attack.ValueRO.AttackRange * attack.ValueRO.AttackRange)
                         {
@@ -118,7 +119,7 @@ namespace Systems.Zombie
 
                     if (!escaping || !visible)
                     {
-                        victim = InfectedTargetFinder.FindNearest(origin, radius,
+                        victim = InfectedTargetFinder.FindNearest(entity, origin, radius,
                             grid, ref healthLookup, ref stateLookup, sight, excluded);
                         visible = victim != Entity.Null;
                     }

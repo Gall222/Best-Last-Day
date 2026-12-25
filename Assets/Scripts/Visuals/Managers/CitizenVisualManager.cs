@@ -72,9 +72,11 @@ namespace Visuals.Managers
         {
             Gizmos.DrawWireSphere(bottom, radius);
             Gizmos.DrawWireSphere(top, radius);
+            if (bottom == top) return;
+            var rotation = Quaternion.FromToRotation(Vector3.up, top - bottom);
             for (int i = 0; i < 8; i++)
             {
-                var offset = Quaternion.Euler(0, i * 45, 0) * Vector3.forward * radius;
+                var offset = rotation * (Quaternion.Euler(0, i * 45, 0) * Vector3.forward) * radius;
                 Gizmos.DrawLine(bottom + offset, top + offset);
             }
         }
@@ -100,7 +102,7 @@ namespace Visuals.Managers
                     continue;
 
                 var root = _entityManager.GetComponentData<LocalTransform>(entity);
-                var posture = _entityManager.GetComponentData<KnockdownTarget>(entity).State;
+                var posture = _entityManager.GetComponentData<KnockdownTarget>(entity);
                 var body = new MeleeBody(_entityManager.GetComponentData<CharacterBody>(entity), posture, root);
                 DrawCapsule(body.Bottom, body.Top, body.Radius);
                 Vector3 upper = (Vector3)body.Top + Vector3.up * body.Radius;
@@ -108,7 +110,7 @@ namespace Visuals.Managers
                 Gizmos.DrawSphere((Vector3)body.Bottom - Vector3.up * body.Radius, markerRadius);
                 Gizmos.DrawSphere(upper, markerRadius);
                 if (combatBodyGizmos != BodyView.All)
-                    UnityEditor.Handles.Label(upper, $"H {body.Height:0.###} m   R {body.Radius:0.###} m   {posture}");
+                    UnityEditor.Handles.Label(upper, $"H {body.Height:0.###} m   R {body.Radius:0.###} m   {posture.State}");
             }
             Gizmos.color = saved;
         }
@@ -365,7 +367,7 @@ namespace Visuals.Managers
                     yield return (entity, root);
         }
 
-        internal Entity PickCharacter(World world, Ray ray, float limit, in CharacterPickVolume volume)
+        internal Entity PickCharacter(World world, Ray ray, float limit)
         {
             if (!_initialized || world != _visualWorld || !world.IsCreated) return Entity.Null;
             Entity nearest = Entity.Null;
@@ -373,14 +375,8 @@ namespace Visuals.Managers
             {
                 var visual = pair.Value;
                 if (!Visible(visual)) continue;
-                var feet = visual.Transform.position;
-                if (!volume.MayHit(ray, feet, limit) ||
-                    !_entityManager.HasComponent<KnockdownTarget>(pair.Key) ||
-                    _entityManager.HasComponent<InsideBuilding>(pair.Key))
-                    continue;
-
-                var body = _entityManager.GetComponentData<KnockdownTarget>(pair.Key);
-                float distance = volume.Distance(ray, feet, visual.Transform, body);
+                if (!CharacterPickVolume.TryGet(_entityManager, pair.Key, out var volume)) continue;
+                float distance = volume.Distance(ray, limit);
                 if (distance >= limit) continue;
                 limit = distance;
                 nearest = pair.Key;

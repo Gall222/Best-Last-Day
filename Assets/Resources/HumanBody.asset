@@ -18,8 +18,8 @@ MonoBehaviour:
       LocalB: {x: 0, y: 2.31, z: 0}
       Radius: 0.3
     ProneCombat:
-      LocalA: {x: 0, y: 0.3, z: 0}
-      LocalB: {x: 0, y: 0.3, z: 0}
+      LocalA: {x: 0, y: 0.3, z: -1.225}
+      LocalB: {x: 0, y: 0.3, z: 0.785}
       Radius: 0.3
     MovementHeight: 1.8
     MovementRadius: 0.3

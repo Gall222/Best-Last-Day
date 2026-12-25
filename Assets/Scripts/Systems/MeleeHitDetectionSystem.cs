@@ -23,7 +23,7 @@ namespace Systems
 
         private readonly Dictionary<int2, int> heads = new();
         private readonly List<Body> bodies = new();
-        private Dictionary<Entity, (float3 Root, float2 Axis)> previous = new(), current = new();
+        private Dictionary<Entity, (float3 Root, float3 SightPoint)> previous = new(), current = new();
         private int frame = -1;
         private float maxReach;
         private EntityQuery physicsQuery;
@@ -52,18 +52,17 @@ namespace Systems
             {
                 if (team.ValueRO.Value == Team.None || state.ValueRO.Value == CitizenState.Dead) continue;
                 float3 feet = transform.ValueRO.Position;
-                var capsule = new MeleeBody(dimensions.ValueRO, posture.ValueRO.State, transform.ValueRO);
-                float2 axis = capsule.Bottom.xz;
-                current[entity] = (feet, axis);
-                float3 prior = capsule.Bottom;
-                if (previous.TryGetValue(entity, out var last))
-                {
-                    prior.xz = last.Axis;
-                    prior.y += last.Root.y - feet.y;
-                }
-                // Index the current axis and cover the entire previous-to-current sweep.
-                maxReach = math.max(maxReach, capsule.Radius + math.distance(prior.xz, axis));
-                int2 cell = NeighborSpatialGrid.GetCell(axis);
+                var capsule = new MeleeBody(dimensions.ValueRO, posture.ValueRO, transform.ValueRO);
+                current[entity] = (feet, transform.ValueRO.TransformPoint(dimensions.ValueRO.SightTarget));
+                // Translate the current shape with its root. Never sweep an endpoint from a
+                // different pose (standing/lying), scale or orientation through empty space.
+                float3 travel = previous.TryGetValue(entity, out var last) ? feet - last.Root : float3.zero;
+                float3 prior = capsule.Bottom - travel;
+                float2 halfAxis = (capsule.Top.xz - capsule.Bottom.xz) * 0.5f;
+                float2 center = capsule.Bottom.xz + halfAxis;
+                float extent = math.cmax(math.abs(halfAxis));
+                maxReach = math.max(maxReach, capsule.Radius + extent + math.cmax(math.abs(travel.xz)));
+                int2 cell = NeighborSpatialGrid.GetCell(center);
                 int next = heads.TryGetValue(cell, out int head) ? head : -1;
                 heads[cell] = bodies.Count;
                 bodies.Add(new Body { Entity = entity, Team = team.ValueRO.Value,
@@ -197,7 +196,7 @@ namespace Systems
                     : (swing.Manual ? swing.ManualDirection : forward);
                 var stream = SystemAPI.GetSingletonRW<CombatIncidentStream>();
                 ulong id = stream.ValueRW.Attempt(SystemAPI.GetSingletonBuffer<CombatIncident>(),
-                    actor, side, feet.Root, direction, sequence);
+                    actor, side, feet.Root, feet.SightPoint, direction, sequence);
                 if (infected)
                 {
                     attack.AttackId = id;
@@ -232,11 +231,13 @@ namespace Systems
                 chosen = sweep;
             }
             if (target == Entity.Null) return;
-            float3 root = current[actor].Root;
-            float3 origin = previous.TryGetValue(actor, out var last) ? math.lerp(last.Root, root, best.Time) : root;
+            var now = current[actor];
+            bool hasLast = previous.TryGetValue(actor, out var last);
+            float3 origin = hasLast ? math.lerp(last.Root, now.Root, best.Time) : now.Root;
             var contact = new Impact
             {
                 Origin = origin, Position = best.Point,
+                SourceSightPoint = hasLast ? math.lerp(last.SightPoint, now.SightPoint, best.Time) : now.SightPoint,
                 Direction = math.normalizesafe(chosen.End - chosen.Start, math.normalizesafe(best.Point - origin))
             };
             if (side == Team.Survivors)

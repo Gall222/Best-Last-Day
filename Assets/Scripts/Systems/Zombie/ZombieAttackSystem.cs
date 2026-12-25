@@ -27,7 +27,8 @@ namespace Systems.Zombie
 
             bool hasWorld = SystemAPI.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics);
             var sight = hasWorld
-                ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true))
+                ? new LineOfSight(physics.CollisionWorld, SystemAPI.GetComponentLookup<SightTransparent>(true),
+                    SystemAPI.GetComponentLookup<LocalTransform>(true), SystemAPI.GetComponentLookup<CharacterBody>(true))
                 : default;
 
             foreach (var (attack, target, transform, knockdown, entity)
@@ -121,7 +122,7 @@ namespace Systems.Zombie
                 float dot = math.dot(forward, directionToTarget);
 
                 // Ждём, пока зомби повернётся достаточно близко к цели.
-                if (dot < 0.95f || !sight.Visible(transform.ValueRO.Position, transformLookup[targetEntity].Position))
+                if (dot < 0.95f || !sight.Visible(entity, targetEntity))
                     continue;
                 
                 StartSwing(ref attackData, targetEntity);

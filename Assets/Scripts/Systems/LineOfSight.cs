@@ -2,30 +2,37 @@ using Components;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
+using Unity.Transforms;
 
 namespace Systems
 {
     internal readonly struct LineOfSight
     {
-        private const float EyeHeight = 1.5f;
+        private readonly ComponentLookup<LocalTransform> _roots;
+        private readonly ComponentLookup<CharacterBody> _profiles;
         private readonly bool _enabled;
         private readonly CollisionWorld _world;
         private readonly ComponentLookup<SightTransparent> _transparent;
 
-        public LineOfSight(CollisionWorld world, ComponentLookup<SightTransparent> transparent)
+        public LineOfSight(CollisionWorld world, ComponentLookup<SightTransparent> transparent,
+            ComponentLookup<LocalTransform> roots, ComponentLookup<CharacterBody> profiles)
         {
+            _roots = roots;
+            _profiles = profiles;
             _world = world;
             _enabled = true;
             _transparent = transparent;
         }
 
         // Call only after the range test. An absent physics world has no occluders.
-        public bool Visible(float3 from, float3 to) => VisiblePoint(from, to + math.up() * EyeHeight);
+        public bool Visible(Entity viewer, Entity target) =>
+            !_enabled || VisiblePoint(viewer, _roots[target].TransformPoint(_profiles.GetRefRO(target).ValueRO.SightTarget));
 
-        public bool VisiblePoint(float3 from, float3 to)
+        public bool VisiblePoint(Entity viewer, float3 to)
         {
-            from += math.up() * EyeHeight;
-            if (!_enabled || _world.NumStaticBodies == 0 || math.all(from == to))
+            if (!_enabled || _world.NumStaticBodies == 0) return true;
+            float3 from = _roots[viewer].TransformPoint(_profiles.GetRefRO(viewer).ValueRO.EyePoint);
+            if (math.all(from == to))
                 return true;
 
             var ray = new RaycastInput { Start = from, End = to, Filter = CollisionFilter.Default };
