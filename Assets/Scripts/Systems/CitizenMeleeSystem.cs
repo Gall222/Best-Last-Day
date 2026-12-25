@@ -23,13 +23,13 @@ namespace Systems
             var inputs = SystemAPI.GetComponentLookup<CharacterInput>();
             SystemAPI.TryGetSingleton<LocalPlayer>(out var player);
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
-            var probe = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics)
-                ? new MovementObstacleProbe(physics.CollisionWorld) : MovementObstacleProbe.Disabled;
+            bool hasPhysics = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics);
             float dt = SystemAPI.Time.DeltaTime;
 
-            foreach (var (melee, decision, status, body, transform, entity) in
+            foreach (var (melee, decision, status, body, transform, dimensions, entity) in
                      SystemAPI.Query<RefRW<CitizenMelee>, RefRO<AgentDecision>, RefRO<CitizenStateComponent>,
-                         RefRO<KnockdownTarget>, RefRO<LocalTransform>>().WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
+                         RefRO<KnockdownTarget>, RefRO<LocalTransform>, RefRO<CharacterBody>>()
+                         .WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 ref var swing = ref melee.ValueRW;
                 swing.Cooldown = math.max(0f, swing.Cooldown - dt);
@@ -102,21 +102,18 @@ namespace Systems
 
                 swing.Target = victim;
                 if (swing.Phase == MeleePhase.Ready && swing.Cooldown <= 0f &&
-                    CanStrike(transform.ValueRO, target.Position, config.Range, probe))
+                    CanStrike(transform.ValueRO, target.Position, config.Range, dimensions.ValueRO, physics, hasPhysics))
                     swing.Phase = MeleePhase.Starting;
             }
         }
 
         internal static bool CanStrike(in LocalTransform source, float3 target, float range,
-            in MovementObstacleProbe probe) =>
-            CanStrike(source.Position, math.forward(source.Rotation), target, range, probe);
-
-        internal static bool CanStrike(float3 origin, float3 facing, float3 target, float range,
-            in MovementObstacleProbe probe)
+            in CharacterBody body, in PhysicsWorldSingleton physics, bool hasPhysics)
         {
-            float3 offset = target - origin;
-            return MeleeGeometry.InGroundRange(offset, range, probe.Geometry) &&
-                   MeleeGeometry.ClearSector(origin, facing, offset.xz, probe);
+            float3 offset = target - source.Position;
+            if (!MeleeGeometry.InGroundRange(offset, range, body, source.Scale)) return false;
+            var probe = MovementObstacleProbe.ForCharacter(physics, hasPhysics, body, source.Scale);
+            return MeleeGeometry.ClearSector(source.Position, math.forward(source.Rotation), offset.xz, probe);
         }
     }
 }

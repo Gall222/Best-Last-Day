@@ -10,8 +10,10 @@ namespace Systems.Zombie
         public static void AddComponents(
             EntityManager entityManager,
             Entity entity,
-            ZombieVirusConfig config)
+            ZombieVirusConfig config,
+            in CharacterBody body)
         {
+            entityManager.AddComponentData(entity, body);
             entityManager.AddComponent<ZombieTag>(entity);
             entityManager.AddComponentData(entity, new CharacterTeam { Value = Team.Infection });
             entityManager.AddComponentData(entity, default(CharacterControl));
@@ -52,7 +54,7 @@ namespace Systems.Zombie
         {
             ecb.AddComponent<ZombieTag>(entity);
             ecb.AddComponent(entity, new CharacterTeam { Value = Team.Infection });
-            // Converted citizens keep the existing, already released CharacterControl.
+            // Both conversion paths preserve CharacterBody and the released CharacterControl.
             // Add with a value also overwrites a former citizen's state at playback.
             ecb.AddComponent(entity, default(LocalObstacleAvoidance));
             ecb.AddComponent(entity, default(MovementProgress));

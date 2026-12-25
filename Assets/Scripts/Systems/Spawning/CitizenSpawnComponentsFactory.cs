@@ -44,14 +44,12 @@ namespace Systems.Spawning
             };
         }
         
-        public static KnockdownSource CreateKnockdownSource(
-            KnockdownConfig config)
+        public static KnockdownSource CreateKnockdownSource()
         {
             return new KnockdownSource
             {
                 CollisionModifier = 1f,
                 AttackModifier = 1f,
-                Radius = config.CitizenRadius,
                 Enabled = 1
             };
         }
@@ -66,7 +64,6 @@ namespace Systems.Spawning
                     config.CitizenSusceptibility *
                     (1f + personality.Clumsiness),
 
-                Radius = config.CitizenRadius,
                 State = BodyState.Standing,
                 LyingPose = LyingPose.Back,
                 Timer = 0f,

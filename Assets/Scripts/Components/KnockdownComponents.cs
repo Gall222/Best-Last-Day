@@ -27,9 +27,6 @@ namespace Components
         // Множитель вероятности при атаке.
         public float AttackModifier;
 
-        // Радиус объекта.
-        public float Radius;
-
         public byte Enabled;
 
         // Sampled before movement. Never infer an impact from spawn coordinates.
@@ -43,9 +40,6 @@ namespace Components
         // Насколько легко объект сбить с ног.
         // 1 = обычная восприимчивость.
         public float Susceptibility;
-
-        // Радиус объекта для обнаружения столкновений.
-        public float Radius;
 
         // Текущее состояние тела.
         public BodyState State;
@@ -91,10 +85,6 @@ namespace Components
         public float CitizenSusceptibility;
         public float ZombieSusceptibility;
 
-        // Радиусы персонажей для обнаружения контакта.
-        public float CitizenRadius;
-        public float ZombieRadius;
-        
         public float GetUpDelay;
         public float MinImpactSpeed;
         public float GetUpCollisionProtection;

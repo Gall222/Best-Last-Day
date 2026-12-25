@@ -15,7 +15,7 @@ namespace Systems.Zombie
 
         internal static CharacterMotion MoveDirect(ref LocalTransform transform, float speed, in ZombieAttack attack,
             in CharacterInput input, float dt, in InfectedMovementConfig config, in MovementObstacleProbe probe,
-            in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid, Entity entity)
+            in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid, float radius, float largest, Entity entity)
         {
             bool aiming = input.AimHeld && attack.AttackRange > 0f;
             bool combat = aiming || attack.Manual;
@@ -32,7 +32,7 @@ namespace Systems.Zombie
             if (math.lengthsq(input.Direction) > 0f)
             {
                 float3 crowd = NeighborAvoidanceCalculator.Calculate(transform.Position, input.Direction,
-                    config.AvoidanceRadius, grid, entity);
+                    config.AvoidanceRadius, grid, radius, largest, entity);
                 motion.LocalDirection = LocalMovementCalculator.MoveDirect(ref transform, input.Direction, crowd,
                     config.AvoidanceStrength, speed, turnRate, dt, probe, combat);
             }
@@ -43,7 +43,7 @@ namespace Systems.Zombie
         internal static bool Move(ref LocalTransform transform, float speed, float3 targetPosition,
             float stopDistance, float attackRange, float dt, uint id, in InfectedMovementConfig config,
             in MovementObstacleProbe probe, ref LocalObstacleAvoidance local,
-            float stationaryTime, in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid,
+            float stationaryTime, in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid, float radius, float largest,
             Entity victim, out MovementStepResult step)
         {
             ref readonly var settings = ref config.Local;
@@ -68,7 +68,7 @@ namespace Systems.Zombie
             }
 
             float3 crowd = NeighborAvoidanceCalculator.Calculate(transform.Position, direction,
-                config.AvoidanceRadius, grid, victim);
+                config.AvoidanceRadius, grid, radius, largest, victim);
             var command = new LocalMovementCommand
             {
                 Position = transform.Position,

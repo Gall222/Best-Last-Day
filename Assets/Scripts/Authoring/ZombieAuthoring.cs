@@ -1,5 +1,6 @@
 ﻿
 using Components;
+using Settings;
 using Systems.Zombie;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -11,6 +12,9 @@ namespace Authoring
 {
     public class ZombieAuthoring : MonoBehaviour
     {
+        [Tooltip("Body for a newly placed character. Leave empty to use HumanBody.")]
+        public CharacterBodyProfile bodyProfile;
+
         [Header("Visuals")]
         [SerializeField] private CitizenVisualManager visualManager;
         [Min(0)] public int variantId;
@@ -55,6 +59,7 @@ namespace Authoring
             }
 
             
+            var body = CharacterBodyProfile.Resolve(bodyProfile).Body;
             _entity = entityManager.CreateEntity();
             _entityCreated = true;
 
@@ -81,7 +86,6 @@ namespace Authoring
             entityManager.AddComponentData(_entity, new KnockdownTarget
             {
                 Susceptibility = 1f,
-                Radius = 0.45f,
                 State = BodyState.Standing,
                 LyingPose = LyingPose.Back,
                 Timer = 0f,
@@ -92,14 +96,14 @@ namespace Authoring
             {
                 CollisionModifier = 1f,
                 AttackModifier = 1f,
-                Radius = 0.45f,
                 Enabled = 1
             });
             
             InfectedComponentFactory.AddComponents(
                 entityManager,
                 _entity,
-                config);
+                config,
+                body);
 
             entityManager.AddComponentData(_entity, new CitizenDeathProgress
             {

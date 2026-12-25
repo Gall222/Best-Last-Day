@@ -23,5 +23,8 @@ MonoBehaviour:
     motions:
     - {fileID: -203655887218126122, guid: e054decd5a7b1a144a05a3a34a77b9af, type: 3}
     - {fileID: -203655887218126122, guid: 993e71c03d364d342a75ab18bffefe6b, type: 3}
+  combatBodyRadius: 0.3
+  combatBodyHeight: 2.61
+  proneBodyHeight: 0.6
   logAttackWindows: 1
   logManualZombieHits: 0

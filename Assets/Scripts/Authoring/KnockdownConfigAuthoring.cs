@@ -31,14 +31,6 @@ namespace Authoring
         [Min(0f)]
         public float zombieSusceptibility = 1f;
 
-        [Header("Collision Radius")]
-
-        [Min(0.01f)]
-        public float citizenRadius = 0.45f;
-
-        [Min(0.01f)]
-        public float zombieRadius = 0.5f;
-        
         [Header("Mechanical impacts")]
         [Min(0.01f), Tooltip("Minimum inward source speed and relative closing speed in m/s.")]
         public float minImpactSpeed = 2.2f;
@@ -67,9 +59,6 @@ namespace Authoring
                     CitizenSusceptibility = authoring.citizenSusceptibility,
                     ZombieSusceptibility = authoring.zombieSusceptibility,
 
-                    CitizenRadius = authoring.citizenRadius,
-                    ZombieRadius = authoring.zombieRadius,
-                    
                     GetUpDelay = authoring.getUpDelay,
                     MinImpactSpeed = Mathf.Max(0.01f, authoring.minImpactSpeed),
                     GetUpCollisionProtection = Mathf.Max(0f, authoring.getUpCollisionProtection)

@@ -50,7 +50,9 @@ namespace Visuals.Managers
         private bool _sampleBodies;
 #if UNITY_EDITOR
         private enum TrajectoryView { Off, Controlled, HierarchySelection }
+        private enum BodyView { Off, Controlled, HierarchySelection, All }
         [SerializeField] private TrajectoryView attackTrajectories;
+        [SerializeField] private BodyView combatBodyGizmos;
         private AttackAnimationEventReceiver _preview;
 
         private AttackAnimationEventReceiver _contactActor;
@@ -58,8 +60,64 @@ namespace Visuals.Managers
         private MeleeSweep _segment;
         private float _showUntil;
 
+        private bool Controlled(Entity entity) =>
+            _entityManager.HasComponent<CharacterControl>(entity) &&
+            _entityManager.GetComponentData<CharacterControl>(entity).PlayerId != 0;
+
+        private static bool Selected(CitizenVisualInstance visual) =>
+            UnityEditor.Selection.activeTransform is UnityEngine.Transform selected &&
+            selected.IsChildOf(visual.Transform);
+
+        private static void DrawCapsule(Vector3 bottom, Vector3 top, float radius)
+        {
+            Gizmos.DrawWireSphere(bottom, radius);
+            Gizmos.DrawWireSphere(top, radius);
+            for (int i = 0; i < 8; i++)
+            {
+                var offset = Quaternion.Euler(0, i * 45, 0) * Vector3.forward * radius;
+                Gizmos.DrawLine(bottom + offset, top + offset);
+            }
+        }
+
+        private void DrawCombatBodies()
+        {
+            if (!_initialized || !_visualWorld.IsCreated) return;
+            Color saved = Gizmos.color;
+            Gizmos.color = Color.cyan;
+            foreach (var (entity, visual) in _visuals)
+            {
+                if (!Visible(visual) || !_entityManager.Exists(entity) ||
+                    (combatBodyGizmos == BodyView.Controlled && !Controlled(entity)) ||
+                    (combatBodyGizmos == BodyView.HierarchySelection && !Selected(visual)) ||
+                    _entityManager.HasComponent<InsideBuilding>(entity) ||
+                    !_entityManager.HasComponent<LocalTransform>(entity) ||
+                    !_entityManager.HasComponent<KnockdownTarget>(entity) ||
+                    !_entityManager.HasComponent<CharacterBody>(entity) ||
+                    !_entityManager.HasComponent<CharacterTeam>(entity) ||
+                    _entityManager.GetComponentData<CharacterTeam>(entity).Value == Team.None ||
+                    !_entityManager.HasComponent<CitizenStateComponent>(entity) ||
+                    _entityManager.GetComponentData<CitizenStateComponent>(entity).Value == CitizenState.Dead)
+                    continue;
+
+                var root = _entityManager.GetComponentData<LocalTransform>(entity);
+                var posture = _entityManager.GetComponentData<KnockdownTarget>(entity).State;
+                var body = new MeleeBody(_entityManager.GetComponentData<CharacterBody>(entity), posture, root);
+                DrawCapsule(body.Bottom, body.Top, body.Radius);
+                Vector3 upper = (Vector3)body.Top + Vector3.up * body.Radius;
+                const float markerRadius = 0.025f;
+                Gizmos.DrawSphere((Vector3)body.Bottom - Vector3.up * body.Radius, markerRadius);
+                Gizmos.DrawSphere(upper, markerRadius);
+                if (combatBodyGizmos != BodyView.All)
+                    UnityEditor.Handles.Label(upper, $"H {body.Height:0.###} m   R {body.Radius:0.###} m   {posture}");
+            }
+            Gizmos.color = saved;
+        }
+
         private void OnDrawGizmos()
         {
+            if (combatBodyGizmos != BodyView.Off && Camera.current && Camera.current.cameraType == CameraType.SceneView)
+                DrawCombatBodies();
+
             if (attackTrajectories != TrajectoryView.Off && _preview && _preview.isActiveAndEnabled)
             {
                 _preview.DrawTrajectory();
@@ -67,15 +125,7 @@ namespace Visuals.Managers
                     Time.unscaledTime > _showUntil) return;
                 Color saved = Gizmos.color;
                 Gizmos.color = Color.magenta;
-                Vector3 bottom = _contact.Bottom, top = _contact.Top;
-                float radius = animationVariantSettings.combatBodyRadius;
-                Gizmos.DrawWireSphere(bottom, radius);
-                Gizmos.DrawWireSphere(top, radius);
-                for (int i = 0; i < 8; i++)
-                {
-                    var offset = Quaternion.Euler(0, i * 45, 0) * Vector3.forward * radius;
-                    Gizmos.DrawLine(bottom + offset, top + offset);
-                }
+                DrawCapsule(_contact.Bottom, _contact.Top, _contact.BodyRadius);
                 Gizmos.color = Color.white;
                 Gizmos.DrawLine(_segment.Start, _contact.Center);
                 Gizmos.DrawSphere(_contact.Point, 0.035f);
@@ -110,13 +160,11 @@ namespace Visuals.Managers
                 }
                 // A valid window can precede the next Update's Animator acknowledgement.
                 if (_sweeps.Count == 0 && !visual.UpperBodyAttackStarted) continue;
-                var config = animationVariantSettings;
                 bool trace = false;
 #if UNITY_EDITOR
-                trace = config.logManualZombieHits;
+                trace = animationVariantSettings.logManualZombieHits;
 #endif
-                _contacts.Resolve(actor, receiver.AttackSequence, _sweeps, config.combatBodyRadius, config.combatBodyHeight,
-                    config.proneBodyHeight, trace, out var contact, out var segment);
+                _contacts.Resolve(actor, receiver.AttackSequence, _sweeps, trace, out var contact, out var segment);
 #if UNITY_EDITOR
                 if (draw && segment.Sequence != 0)
                 {
@@ -288,13 +336,8 @@ namespace Visuals.Managers
                 _sampleBodies |= visual.HitMode == AttackHitMode.HitWindows;
             }
 #if UNITY_EDITOR
-            if (attackTrajectories == TrajectoryView.Controlled &&
-                _entityManager.HasComponent<CharacterControl>(entity) &&
-                _entityManager.GetComponentData<CharacterControl>(entity).PlayerId != 0)
-                _preview = receiver;
-            else if (attackTrajectories == TrajectoryView.HierarchySelection &&
-                UnityEditor.Selection.activeTransform is UnityEngine.Transform selected &&
-                selected.IsChildOf(visual.Transform))
+            if ((attackTrajectories == TrajectoryView.Controlled && Controlled(entity)) ||
+                (attackTrajectories == TrajectoryView.HierarchySelection && Selected(visual)))
                 _preview = receiver;
 #endif
         }

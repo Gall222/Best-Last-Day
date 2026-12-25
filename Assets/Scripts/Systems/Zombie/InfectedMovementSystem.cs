@@ -25,20 +25,23 @@ namespace Systems.Zombie
                 .WithAny<Citizen, ZombieTag>().WithNone<InsideBuilding>().Build();
         }
 
-        private NativeParallelMultiHashMap<int2, NeighborGridEntry> BuildGrid(ref SystemState state)
+        private NativeParallelMultiHashMap<int2, NeighborGridEntry> BuildGrid(ref SystemState state, out float largest)
         {
+            largest = 0f;
             var grid = new NativeParallelMultiHashMap<int2, NeighborGridEntry>(
                 _neighbors.CalculateEntityCount(), state.WorldUpdateAllocator);
 
             // Revived zombies retain CitizenDeathProgress. Only the current state determines death.
-            foreach (var (position, body, status, entity) in SystemAPI.Query<RefRO<LocalTransform>,
-                         RefRO<KnockdownTarget>, RefRO<CitizenStateComponent>>().WithAny<Citizen, ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
+            foreach (var (position, body, status, dimensions, entity) in SystemAPI.Query<RefRO<LocalTransform>,
+                         RefRO<KnockdownTarget>, RefRO<CitizenStateComponent>, RefRO<CharacterBody>>().WithAny<Citizen, ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 if (status.ValueRO.Value == CitizenState.Dead)
                     continue;
 
+                float radius = dimensions.ValueRO.WorldCollisionRadius(position.ValueRO.Scale);
+                largest = math.max(largest, radius);
                 NeighborSpatialGrid.Add(ref grid, entity, position.ValueRO.Position,
-                    body.ValueRO.State != BodyState.Standing);
+                    body.ValueRO.State != BodyState.Standing, radius);
             }
             return grid;
         }
@@ -50,9 +53,7 @@ namespace Systems.Zombie
 
             // Один раз за кадр получаем физический мир для проверки препятствий.
             bool hasWorld = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physicsWorld);
-            var obstacleProbe = hasWorld
-                ? new MovementObstacleProbe(physicsWorld.CollisionWorld)
-                : MovementObstacleProbe.Disabled;
+            var profiles = SystemAPI.GetComponentLookup<CharacterBody>(true);
 
             bool hasVirusConfig = SystemAPI.TryGetSingleton<ZombieVirusConfig>(
                 out var virusConfig
@@ -66,12 +67,12 @@ namespace Systems.Zombie
                 Nodes = _nodes,
                 Points = SystemAPI.GetComponentLookup<PanicPoint>(true),
                 Links = SystemAPI.GetBufferLookup<PanicPointConnection>(true),
-                Capsule = obstacleProbe.Geometry,
                 Margin = settings.SafetyMargin,
                 Ahead = settings.Obstacles.MinDistance,
                 Settings = virusConfig.Wandering.Speed > 0f ? virusConfig.Wandering : ZombieWanderSettings.Create()
             };
             NativeParallelMultiHashMap<int2, NeighborGridEntry> grid = default;
+            float largest = 0f;
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
             var inputs = SystemAPI.GetComponentLookup<CharacterInput>(true);
             var motions = SystemAPI.GetComponentLookup<CharacterMotion>();
@@ -79,8 +80,13 @@ namespace Systems.Zombie
             foreach (var (transform, movement, target, attack, knockdown, obstacles, progress, entity)
                      in SystemAPI.Query<RefRW<LocalTransform>, RefRW<InfectedMovement>, RefRO<InfectedTarget>,
                              RefRO<ZombieAttack>, RefRO<KnockdownTarget>, RefRW<LocalObstacleAvoidance>,
-                             RefRW<MovementProgress>>().WithAll<ZombieTag>().WithNone<InsideBuilding>().WithEntityAccess())
+                             RefRW<MovementProgress>>().WithAll<ZombieTag, CharacterBody>().WithNone<InsideBuilding>().WithEntityAccess())
             {
+                ref readonly var profile = ref profiles.GetRefRO(entity).ValueRO;
+                float radius = profile.WorldCollisionRadius(transform.ValueRO.Scale);
+                var obstacleProbe = MovementObstacleProbe.ForCharacter(physicsWorld, hasWorld,
+                    profile, transform.ValueRO.Scale);
+                planner.Capsule = obstacleProbe.Geometry;
                 if (CharacterControl.Owned(controls, entity))
                 {
                     if (!motions.HasComponent(entity)) continue;
@@ -94,10 +100,10 @@ namespace Systems.Zombie
                         continue;
 
                     if (!grid.IsCreated && math.lengthsq(input.Direction) > 0f)
-                        grid = BuildGrid(ref state);
+                        grid = BuildGrid(ref state, out largest);
                     motions[entity] = InfectedMovementController.MoveDirect(ref transform.ValueRW,
                         movement.ValueRO.Speed, attack.ValueRO, input, deltaTime, config,
-                        obstacleProbe, grid, entity);
+                        obstacleProbe, grid, radius, largest, entity);
                     continue;
                 }
                 // Release must not let pursuit or wandering rotate a committed manual swing.
@@ -143,7 +149,7 @@ namespace Systems.Zombie
                     if (hasWorld && entrance.Contains(position))
                     {
                         if ((!closed || EntranceAccess.InReach(entrance, position, attack.ValueRO.AttackRange)) &&
-                            EntranceAccess.ClearApproach(physicsWorld.CollisionWorld, entrance, position))
+                            EntranceAccess.ClearApproach(physicsWorld.CollisionWorld, entrance, position, obstacleProbe.Geometry))
                         {
                             // Use the controller's facing-only path while waiting for a swing or admission.
                             goal = position + entrance.Inward;
@@ -185,13 +191,13 @@ namespace Systems.Zombie
 
                 // No positions have changed before the first eligible pursuer.
                 if (!grid.IsCreated)
-                    grid = BuildGrid(ref state);
+                    grid = BuildGrid(ref state, out largest);
 
                 uint id = (uint)entity.Index;
                 float2 start = transform.ValueRO.Position.xz;
                 if (!InfectedMovementController.Move(ref transform.ValueRW, speed, goal,
                         stopDistance, investigating ? stopDistance : attack.ValueRO.AttackRange, deltaTime, id, config, obstacleProbe, ref local,
-                        sample.StationaryTime, grid, victim, out var step))
+                        sample.StationaryTime, grid, radius, largest, victim, out var step))
                 {
                     Stop(ref local, ref sample);
                     continue;

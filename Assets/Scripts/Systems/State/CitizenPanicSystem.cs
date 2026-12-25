@@ -46,7 +46,7 @@ namespace Systems.State
             var planner = new PanicRoutePlanner(points,
                 SystemAPI.GetBufferLookup<PanicPointConnection>(true), config);
             bool hasPhysics = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics);
-            var probe = hasPhysics ? new MovementObstacleProbe(physics.CollisionWorld) : MovementObstacleProbe.Disabled;
+            var profiles = SystemAPI.GetComponentLookup<CharacterBody>(true);
             NativeArray<Entity> nodes = default;
             bool loadedNodes = false;
 
@@ -59,7 +59,7 @@ namespace Systems.State
                              RefRW<CitizenPanicNavigation>,
                              RefRO<KnockdownTarget>,
                              RefRO<CitizenMovement>>()
-                         .WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
+                         .WithAll<Citizen, CharacterBody>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 if (!configured || citizenState.ValueRO.Value != CitizenState.Panic)
                 {
@@ -82,6 +82,8 @@ namespace Systems.State
                 bool blocked = panicContext && !escaping && progress.TryGetComponent(entity, out var sample) &&
                                sample.Blocked != 0 && navigation.ValueRO.ProgressRevision == route.Revision;
                 ref var nav = ref navigation.ValueRW;
+                var probe = MovementObstacleProbe.ForCharacter(physics, hasPhysics,
+                    profiles.GetRefRO(entity).ValueRO, transform.ValueRO.Scale);
                 float3 position = transform.ValueRO.Position;
                 float3 forward = math.forward(transform.ValueRO.Rotation);
                 bool reached = math.distance(position, nav.TargetPosition) <= config.TargetReachedDistance;

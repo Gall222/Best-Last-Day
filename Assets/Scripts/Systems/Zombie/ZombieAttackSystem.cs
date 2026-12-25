@@ -82,7 +82,8 @@ namespace Systems.Zombie
                 {
                     if (hasWorld && SystemAPI.GetComponent<Door>(entrance).State == DoorState.Closed &&
                         EntranceAccess.CanStrike(physics.CollisionWorld, SystemAPI.GetComponent<BuildingEntrance>(entrance),
-                            transform.ValueRO.Position, math.forward(transform.ValueRO.Rotation), attackData.AttackRange))
+                            transform.ValueRO.Position, math.forward(transform.ValueRO.Rotation), attackData.AttackRange,
+                            Movement.MovementCapsule.FromBody(SystemAPI.GetComponent<CharacterBody>(entity), transform.ValueRO.Scale)))
                         StartSwing(ref attackData, entrance, door: true);
                     continue;
                 }

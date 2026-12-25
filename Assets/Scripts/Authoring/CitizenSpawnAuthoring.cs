@@ -9,6 +9,8 @@ namespace Authoring
     public class CitizenSpawnAuthoring : MonoBehaviour
     {
         public CitizenSpawnSettings settings;
+        [Tooltip("Leave empty to use HumanBody.")]
+        public CharacterBodyProfile bodyProfile;
 
         class Baker : Baker<CitizenSpawnAuthoring>
         {
@@ -33,6 +35,8 @@ namespace Authoring
                 }
 
                 DependsOn(authoring.settings);
+                var profile = CharacterBodyProfile.Resolve(authoring.bodyProfile);
+                DependsOn(profile);
 
                 Entity entity = GetEntity(TransformUsageFlags.None);
                 
@@ -51,6 +55,7 @@ namespace Authoring
 
                 AddComponent(entity, new CitizenSpawnConfig
                 {
+                    Body = profile.Body,
                     Count = authoring.settings.count,
                     HasSpawned = false,
                     Speed = authoring.settings.speed,

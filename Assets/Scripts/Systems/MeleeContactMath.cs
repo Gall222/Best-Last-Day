@@ -1,4 +1,6 @@
+using Components;
 using Unity.Mathematics;
+using Unity.Transforms;
 
 namespace Systems
 {
@@ -13,22 +15,40 @@ namespace Systems
 
     internal struct MeleeContact
     {
-        public float Time;
+        public float Time, BodyRadius;
         public float3 Center, Point, Axis, Bottom, Top;
+    }
+
+    internal readonly struct MeleeBody
+    {
+        public readonly float3 Bottom, Top;
+        public readonly float Radius;
+        public float Height => Top.y - Bottom.y + 2f * Radius;
+
+        public MeleeBody(in CharacterBody body, BodyState posture, in LocalTransform root)
+        {
+            var shape = posture == BodyState.Lying ? body.ProneCombat : body.Combat;
+            shape.ToWorld(root, out var a, out var b, out Radius);
+            // Supported shapes have vertical axes (including a zero-length axis).
+            Bottom = a.y <= b.y ? a : b;
+            Top = a.y <= b.y ? b : a;
+        }
     }
 
     internal static class MeleeContactMath
     {
         // In the moving body's frame this is a point against a capsule expanded by the fist radius.
-        public static bool First(in MeleeSweep sweep, float3 previousFeet, float3 feet,
-            float height, float radius, out MeleeContact contact)
+        public static bool First(in MeleeSweep sweep, float3 previousBottom,
+            in MeleeBody body, out MeleeContact contact)
         {
             contact = default;
-            float3 a = sweep.Start - math.lerp(previousFeet, feet, sweep.From);
-            float3 b = sweep.End - math.lerp(previousFeet, feet, sweep.To);
+            float3 a = sweep.Start - math.lerp(previousBottom, body.Bottom, sweep.From);
+            float3 b = sweep.End - math.lerp(previousBottom, body.Bottom, sweep.To);
             float3 v = b - a;
+            float radius = body.Radius;
             float r = radius + sweep.Radius;
-            float low = radius, high = height - radius;
+            const float low = 0f;
+            float high = body.Top.y - body.Bottom.y;
             float3 nearest = math.up() * math.clamp(a.y, low, high);
             float t = 0f;
             if (math.distancesq(a, nearest) > r * r)
@@ -43,8 +63,9 @@ namespace Systems
 
             contact.Time = math.lerp(sweep.From, sweep.To, t);
             contact.Center = math.lerp(sweep.Start, sweep.End, t);
-            float3 root = math.lerp(previousFeet, feet, contact.Time);
-            contact.Bottom = root + math.up() * low;
+            float3 root = math.lerp(previousBottom, body.Bottom, contact.Time);
+            contact.BodyRadius = radius;
+            contact.Bottom = root;
             contact.Top = root + math.up() * high;
             contact.Axis = root + math.up() * math.clamp(contact.Center.y - root.y, low, high);
             float3 delta = contact.Center - contact.Axis;

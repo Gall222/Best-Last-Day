@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a075607f0d24f3a80b9367c4d4f1168, type: 3}
+  m_Name: HumanBody
+  m_EditorClassIdentifier:
+  body:
+    Combat:
+      LocalA: {x: 0, y: 0.3, z: 0}
+      LocalB: {x: 0, y: 2.31, z: 0}
+      Radius: 0.3
+    ProneCombat:
+      LocalA: {x: 0, y: 0.3, z: 0}
+      LocalB: {x: 0, y: 0.3, z: 0}
+      Radius: 0.3
+    MovementHeight: 1.8
+    MovementRadius: 0.3
+    GroundClearance: 0.05
+    CollisionRadius: 0.45
+    Pick:
+      LocalA: {x: 0, y: 0.7, z: 0}
+      LocalB: {x: 0, y: 1.1, z: 0}
+      Radius: 0.7
+    PronePick:
+      LocalA: {x: 0, y: 0.7, z: 0}
+      LocalB: {x: 0, y: 0.7, z: 0.4}
+      Radius: 0.7
+    RingRadius: 0.55
+    EyePoint: {x: 0, y: 1.5, z: 0}
+    SightTarget: {x: 0, y: 1.5, z: 0}
+    Focus: {x: 0, y: 2, z: 0}
+    AimFocus: {x: 0, y: 3, z: 0}
+    ShoulderOffset: 0.14
+    MaxMeleeHeightDifference: 0.3

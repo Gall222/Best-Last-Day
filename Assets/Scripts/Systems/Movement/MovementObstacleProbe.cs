@@ -1,3 +1,4 @@
+using Components;
 using Unity.Mathematics;
 using Unity.Physics;
 
@@ -12,10 +13,10 @@ namespace Systems.Movement
         private readonly CollisionWorld _collisionWorld;
         private readonly bool _enabled;
 
-        public static MovementObstacleProbe Disabled => new MovementObstacleProbe(default, MovementCapsule.Default, false);
-
-        public MovementObstacleProbe(CollisionWorld collisionWorld)
-            : this(collisionWorld, MovementCapsule.Default) { }
+        public static MovementObstacleProbe ForCharacter(in PhysicsWorldSingleton physics, bool available,
+            in CharacterBody body, float scale) =>
+            new MovementObstacleProbe(available ? physics.CollisionWorld : default,
+                MovementCapsule.FromBody(body, scale), available);
 
         public MovementObstacleProbe(CollisionWorld collisionWorld, in MovementCapsule geometry, bool enabled = true)
         {
@@ -24,11 +25,8 @@ namespace Systems.Movement
             _enabled = enabled;
         }
 
-        private void Capsule(float3 position, out float3 bottom, out float3 top)
-        {
-            bottom = position + math.up() * (Geometry.Radius + Geometry.GroundClearance);
-            top = position + math.up() * (Geometry.Height - Geometry.Radius);
-        }
+        private void Capsule(float3 position, out float3 bottom, out float3 top) =>
+            Geometry.Endpoints(position, out bottom, out top);
 
         private struct StaticCollector : ICollector<ColliderCastHit>
         {

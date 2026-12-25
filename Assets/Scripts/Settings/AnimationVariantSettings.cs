@@ -43,10 +43,6 @@ namespace Settings
 
         public Binding humanHand = new();
         public Binding zombieHand = new();
-        [Header("Combat Body")]
-        [Min(0.01f)] public float combatBodyRadius = 0.30f;
-        [Min(0.02f)] public float combatBodyHeight = 1.75f;
-        [Min(0.02f)] public float proneBodyHeight = 0.60f;
 
         [Header("Attack Windows")]
         public bool logAttackWindows;

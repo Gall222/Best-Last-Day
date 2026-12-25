@@ -22,6 +22,7 @@ namespace Systems.Knockdown
             );
 
             _citizenQuery = GetEntityQuery(
+                ComponentType.ReadOnly<CharacterBody>(),
                 ComponentType.ReadOnly<KnockdownSource>(),
                 ComponentType.ReadWrite<KnockdownTarget>(),
                 ComponentType.ReadOnly<CitizenStateComponent>(),
@@ -114,9 +115,10 @@ namespace Systems.Knockdown
             if (entityCount >= 2 && _previousStepTime > 0f)
             {
                 var grid = new NativeParallelMultiHashMap<int2, Entity>(entityCount, Allocator.Temp);
-                KnockdownSpatialGrid.Build(_citizenQuery, ref grid);
+                var bodies = SystemAPI.GetComponentLookup<CharacterBody>(true);
+                float largest = KnockdownSpatialGrid.Build(bodies, _citizenQuery, ref grid);
                 KnockdownCollisionDetector.Detect(_citizenQuery, ref grid, sourceLookup, targetLookup,
-                    stateLookup, transformLookup, zombieLookup, _previousStepTime, config, events);
+                    stateLookup, transformLookup, bodies, largest, zombieLookup, _previousStepTime, config, events);
                 grid.Dispose();
             }
 

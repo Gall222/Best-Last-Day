@@ -55,10 +55,8 @@ namespace Systems.Navigation
             };
 
             // Один раз за кадр получаем физический мир для проверки препятствий.
-            var obstacleProbe = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(
-                out var physicsWorld)
-                ? new MovementObstacleProbe(physicsWorld.CollisionWorld)
-                : MovementObstacleProbe.Disabled;
+            bool hasPhysics = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physicsWorld);
+            var profiles = SystemAPI.GetComponentLookup<CharacterBody>(true);
 
             var entities = _neighbors.ToEntityArray(
                 state.WorldUpdateAllocator
@@ -87,12 +85,12 @@ namespace Systems.Navigation
                 state.WorldUpdateAllocator
             );
 
-            CitizenSpatialGrid.Build(
+            float largest = CitizenSpatialGrid.Build(
                 entities,
                 transforms,
                 knockdownTargets,
                 SystemAPI.GetComponentLookup<CitizenStateComponent>(true),
-                ref grid
+                profiles, ref grid
             );
 
             foreach (var (
@@ -111,8 +109,12 @@ namespace Systems.Navigation
                          RefRO<CitizenStateComponent>,
                          RefRO<KnockdownTarget>,
                          RefRW<LocalObstacleAvoidance>,
-                         RefRW<MovementProgress>>().WithNone<InsideBuilding>().WithEntityAccess())
+                         RefRW<MovementProgress>>().WithAll<CharacterBody>().WithNone<InsideBuilding>().WithEntityAccess())
             {
+                ref readonly var profile = ref profiles.GetRefRO(entity).ValueRO;
+                float radius = profile.WorldCollisionRadius(transform.ValueRO.Scale);
+                var obstacleProbe = MovementObstacleProbe.ForCharacter(physicsWorld, hasPhysics,
+                    profile, transform.ValueRO.Scale);
                 bool owned = CharacterControl.Owned(controls, entity);
                 CitizenMelee swing = default;
                 bool manual = (owned || citizenState.ValueRO.Value == CitizenState.Fighting) &&
@@ -144,7 +146,7 @@ namespace Systems.Navigation
                             math.lengthsq(input.Direction) > 0f)
                         {
                             var correction = NeighborAvoidanceCalculator.Calculate(transform.ValueRO.Position,
-                                input.Direction, AvoidanceRadius, grid, entity);
+                                input.Direction, AvoidanceRadius, grid, radius, largest, entity);
                             motion.LocalDirection = CitizenMovementController.MoveDirect(ref transform.ValueRW,
                                 movement.ValueRO, input, correction, deltaTime, obstacleProbe, combat);
                             motion.Running = motion.Moved && input.Sprint;
@@ -229,7 +231,7 @@ namespace Systems.Navigation
                     targetPosition.y = currentPosition.y;
                 float3 direction = targetPosition - currentPosition;
                 float3 avoidance = NeighborAvoidanceCalculator.Calculate(
-                    currentPosition, direction, AvoidanceRadius, grid);
+                    currentPosition, direction, AvoidanceRadius, grid, radius, largest);
 
                 CitizenPanicNavigation route = default;
                 if (currentState == CitizenState.Panic && routes.TryGetComponent(entity, out route) &&
@@ -272,20 +274,20 @@ namespace Systems.Navigation
                 }
             }
 
-            MoveFighters(ref state, grid, walkingSettings, obstacleProbe, deltaTime);
+            MoveFighters(ref state, grid, largest, walkingSettings, physicsWorld, hasPhysics, deltaTime);
         }
 
         // Combat does not require a WalkPoint. Keep all displacement in this system.
-        private void MoveFighters(ref SystemState state, in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid,
-            in LocalMovementSettings walkingSettings, in MovementObstacleProbe obstacleProbe, float deltaTime)
+        private void MoveFighters(ref SystemState state, in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid, float largest,
+            in LocalMovementSettings walkingSettings, in PhysicsWorldSingleton physics, bool hasPhysics, float deltaTime)
         {
             if (!SystemAPI.TryGetSingleton<CitizenMeleeConfig>(out var meleeConfig))
                 return;
             var positions = SystemAPI.GetComponentLookup<LocalTransform>(true);
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
-            foreach (var (transform, movement, melee, status, obstacles, progress, entity) in
+            foreach (var (transform, movement, melee, status, obstacles, progress, dimensions, entity) in
                      SystemAPI.Query<RefRW<LocalTransform>, RefRO<CitizenMovement>, RefRW<CitizenMelee>,
-                         RefRO<CitizenStateComponent>, RefRW<LocalObstacleAvoidance>, RefRW<MovementProgress>>()
+                         RefRO<CitizenStateComponent>, RefRW<LocalObstacleAvoidance>, RefRW<MovementProgress>, RefRO<CharacterBody>>()
                          .WithAll<Citizen>().WithNone<InsideBuilding>().WithEntityAccess())
             {
                 if (status.ValueRO.Value != CitizenState.Fighting || CharacterControl.Owned(controls, entity))
@@ -304,7 +306,7 @@ namespace Systems.Navigation
                 float3 start = transform.ValueRO.Position;
                 float3 offset = destination.Position - start;
                 float3 direction = new float3(offset.x, 0f, offset.z);
-                if (MeleeGeometry.InGroundRange(offset, meleeConfig.Range, obstacleProbe.Geometry))
+                if (MeleeGeometry.InGroundRange(offset, meleeConfig.Range, dimensions.ValueRO, transform.ValueRO.Scale))
                 {
                     if (math.lengthsq(direction) > math.EPSILON)
                     {
@@ -315,8 +317,10 @@ namespace Systems.Navigation
                     continue;
                 }
 
+                var obstacleProbe = MovementObstacleProbe.ForCharacter(physics, hasPhysics,
+                    dimensions.ValueRO, transform.ValueRO.Scale);
                 float3 crowd = NeighborAvoidanceCalculator.Calculate(start, direction, AvoidanceRadius,
-                    grid, melee.ValueRO.Target);
+                    grid, dimensions.ValueRO.WorldCollisionRadius(transform.ValueRO.Scale), largest, melee.ValueRO.Target);
                 const float approachFraction = 0.95f;
                 var step = CitizenMovementController.Move(ref transform.ValueRW, movement.ValueRO,
                     CitizenState.Fighting, start + direction, crowd, deltaTime, default, ref local,

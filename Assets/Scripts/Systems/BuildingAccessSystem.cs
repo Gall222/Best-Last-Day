@@ -81,7 +81,9 @@ namespace Systems
                     continue;
 
                 float3 position = transform.ValueRO.Position;
-                if (!EntranceAccess.ClearApproach(physics.CollisionWorld, door, position))
+                var capsule = MovementCapsule.FromBody(em.GetComponentData<CharacterBody>(entity), transform.ValueRO.Scale);
+                if (!EntranceAccess.Fits(door, capsule) ||
+                    !EntranceAccess.ClearApproach(physics.CollisionWorld, door, position, capsule))
                 {
                     plan = new CitizenIntent { Type = CitizenIntentType.SeekShelter,
                         ExcludedEntrance = plan.TargetEntrance, ExclusionRemaining = config.ExclusionDuration };
@@ -220,9 +222,10 @@ namespace Systems
                     em.GetComponentData<Door>(entrance).State == DoorState.Closed)
                     continue;
                 var area = em.GetComponentData<BuildingEntrance>(entrance);
+                var capsule = MovementCapsule.FromBody(em.GetComponentData<CharacterBody>(entity), transform.ValueRO.Scale);
                 if (area.Available == 0 || !em.HasComponent<Building>(area.Building) ||
                     !area.Contains(position) || math.dot(math.forward(transform.ValueRO.Rotation), area.Inward) < FacingDot ||
-                    !EntranceAccess.ClearApproach(world, area, position))
+                    !EntranceAccess.Fits(area, capsule) || !EntranceAccess.ClearApproach(world, area, position, capsule))
                     continue;
 
                 commands.AddComponent(entity, new InsideBuilding { Building = area.Building, Entrance = entrance });
@@ -236,7 +239,7 @@ namespace Systems
         {
             var em = state.EntityManager;
             using var leaving = new NativeHashSet<Entity>(1, Allocator.Temp);
-            using var used = new NativeList<float3>(Allocator.Temp);
+            using var used = new NativeList<ExitSpace>(Allocator.Temp);
             foreach (var (request, inside, transform, body, status, entity) in
                      SystemAPI.Query<RefRO<BuildingExitRequest>, RefRO<InsideBuilding>, RefRO<LocalTransform>,
                          RefRO<KnockdownTarget>, RefRO<CitizenStateComponent>>().WithEntityAccess())
@@ -254,14 +257,16 @@ namespace Systems
                 outside.Position = door.ApproachPoint;
                 outside.Position.y = transform.ValueRO.Position.y;
                 outside.Rotation = door.Rotation;
-                if (!door.Contains(outside.Position) || !EntranceAccess.Clear(world, outside.Position) ||
-                    !SpaceForExit(em, outside.Position, used))
+                var capsule = MovementCapsule.FromBody(em.GetComponentData<CharacterBody>(entity), outside.Scale);
+                if (!door.Contains(outside.Position) || !EntranceAccess.Fits(door, capsule) ||
+                    !EntranceAccess.Clear(world, outside.Position, capsule) ||
+                    !SpaceForExit(em, outside.Position, capsule.Radius, used))
                     continue;
 
                 if (!em.HasComponent<Door>(exit)) continue;
                 if (!em.HasComponent<ZombieTag>(entity))
                     CloseBehindHuman(em, exit);
-                used.Add(outside.Position);
+                used.Add(new ExitSpace { Center = outside.Position.xz, Radius = capsule.Radius });
                 // Only residents are relocated, after both street movement systems have finished.
                 commands.SetComponent(entity, outside);
                 commands.RemoveComponent<InsideBuilding>(entity);
@@ -278,19 +283,27 @@ namespace Systems
                     resident.ValueRW.ClearTarget();
         }
 
-        private bool SpaceForExit(EntityManager em, float3 position, NativeList<float3> used)
+        private struct ExitSpace
         {
-            float radius = MovementCapsule.Default.Radius;
+            public float2 Center;
+            public float Radius;
+        }
+
+        private bool SpaceForExit(EntityManager em, float3 position, float radius, NativeList<ExitSpace> used)
+        {
             foreach (var other in used)
-                if (math.distance(other.xz, position.xz) < 2f * radius)
+                if (math.distance(other.Center, position.xz) < other.Radius + radius)
                     return false;
             using var street = _street.ToEntityArray(Allocator.Temp);
             foreach (var other in street)
             {
                 if (em.GetComponentData<CitizenStateComponent>(other).Value == CitizenState.Dead)
                     continue;
-                float distance = math.distance(em.GetComponentData<LocalTransform>(other).Position.xz, position.xz);
-                if (distance < radius + math.max(radius, em.GetComponentData<KnockdownTarget>(other).Radius))
+                var transform = em.GetComponentData<LocalTransform>(other);
+                var profile = em.GetComponentData<CharacterBody>(other);
+                float clearance = math.max(MovementCapsule.FromBody(profile, transform.Scale).Radius,
+                    profile.WorldCollisionRadius(transform.Scale));
+                if (math.distance(transform.Position.xz, position.xz) < radius + clearance)
                     return false;
             }
             return true;

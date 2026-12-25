@@ -15,6 +15,7 @@ namespace Systems.Knockdown
             ComponentLookup<KnockdownTarget> targetLookup,
             ComponentLookup<CitizenStateComponent> stateLookup,
             ComponentLookup<LocalTransform> transformLookup,
+            in ComponentLookup<CharacterBody> bodies, float largest,
             ComponentLookup<ZombieTag> zombieLookup,
             float stepTime,
             in KnockdownConfig config,
@@ -38,12 +39,20 @@ namespace Systems.Knockdown
                 );
 
                 int2 cellA = KnockdownSpatialGrid.GetCell(positionA3);
-
-                for (int x = -1; x <= 1; x++)
+                float radiusA = bodies.GetRefRO(entityA).ValueRO.WorldCollisionRadius(transformLookup[entityA].Scale);
+                float reach = radiusA + largest;
+                int2 min = cellA - 1, max = cellA + 1;
+                if (reach > KnockdownSpatialGrid.CellSize)
                 {
-                    for (int z = -1; z <= 1; z++)
+                    min = KnockdownSpatialGrid.GetCell(positionA3 - reach);
+                    max = KnockdownSpatialGrid.GetCell(positionA3 + reach);
+                }
+
+                for (int x = min.x; x <= max.x; x++)
+                {
+                    for (int z = min.y; z <= max.y; z++)
                     {
-                        int2 neighborCell = cellA + new int2(x, z);
+                        int2 neighborCell = new int2(x, z);
 
                         if (!grid.TryGetFirstValue(
                                 neighborCell,
@@ -70,15 +79,7 @@ namespace Systems.Knockdown
                                 positionB3.z
                             );
 
-                            float radiusA = math.max(
-                                sourceA.Radius,
-                                targetA.Radius
-                            );
-
-                            float radiusB = math.max(
-                                sourceB.Radius,
-                                targetB.Radius
-                            );
+                            float radiusB = bodies.GetRefRO(entityB).ValueRO.WorldCollisionRadius(transformLookup[entityB].Scale);
 
                             if (!KnockdownCollisionCalculator.IsOverlapping(
                                     positionA,

@@ -18,15 +18,15 @@ namespace Systems
         }
 
         public static bool CanStrike(in CollisionWorld world, in BuildingEntrance entrance,
-            float3 position, float3 forward, float range) =>
+            float3 position, float3 forward, float range, in MovementCapsule body) =>
             entrance.Available != 0 && InReach(entrance, position, range) &&
-            math.dot(forward, entrance.Inward) >= FacingDot && ClearApproach(world, entrance, position) &&
-            ReachesFacade(world, entrance, position);
+            math.dot(forward, entrance.Inward) >= FacingDot && ClearApproach(world, entrance, position, body) &&
+            ReachesFacade(world, entrance, position, body);
 
-        private static bool ReachesFacade(in CollisionWorld world, in BuildingEntrance entrance, float3 position)
+        private static bool ReachesFacade(in CollisionWorld world, in BuildingEntrance entrance, float3 position, in MovementCapsule body)
         {
             float depth = math.dot(entrance.Threshold - position, entrance.Inward);
-            var start = position + math.up() * (MovementCapsule.Default.Height * 0.5f);
+            var start = position + math.up() * (body.Height * 0.5f);
             var ray = new RaycastInput
             {
                 Start = start, End = start + entrance.Inward * depth, Filter = CollisionFilter.Default
@@ -57,22 +57,27 @@ namespace Systems
                 hit.Fraction <= MaxFraction && Closest.AddHit(hit);
         }
 
-        public static bool ClearApproach(in CollisionWorld world, in BuildingEntrance entrance, float3 position)
+        public static bool ClearApproach(in CollisionWorld world, in BuildingEntrance entrance, float3 position, in MovementCapsule body)
         {
             float3 approach = entrance.ApproachPoint;
             approach.y = position.y;
             float2 offset = approach.xz - position.xz;
             // The threshold can be recessed into the facade. Stop at the exterior marker.
-            return Clear(world, position) && Clear(world, approach) &&
-                   !new MovementObstacleProbe(world).TryProbe(position, math.normalizesafe(offset),
+            return Clear(world, position, body) && Clear(world, approach, body) &&
+                   !new MovementObstacleProbe(world, body).TryProbe(position, math.normalizesafe(offset),
                        math.length(offset), out _, out _);
         }
 
-        public static bool Clear(in CollisionWorld world, float3 position)
+        // Width describes the approach area. No lintel height is authored.
+        public static bool Fits(in BuildingEntrance entrance, in MovementCapsule body) =>
+            entrance.Width >= body.Diameter &&
+            math.dot(entrance.Threshold - entrance.ApproachPoint, entrance.Inward) + ThresholdTolerance >=
+                body.Radius + body.ContactSkin;
+
+        public static bool Clear(in CollisionWorld world, float3 position, in MovementCapsule body)
         {
-            var body = MovementCapsule.Default;
-            return !world.CheckCapsule(position + math.up() * (body.Radius + body.GroundClearance),
-                position + math.up() * (body.Height - body.Radius), body.Radius,
+            body.Endpoints(position, out var bottom, out var top);
+            return !world.CheckCapsule(bottom, top, body.Radius,
                 CollisionFilter.Default, QueryInteraction.IgnoreTriggers);
         }
     }

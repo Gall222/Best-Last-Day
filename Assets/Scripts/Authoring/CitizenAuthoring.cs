@@ -8,6 +8,9 @@ namespace Authoring
 {
     public class CitizenAuthoring : MonoBehaviour
     {
+        [Tooltip("Leave empty to use HumanBody.")]
+        public CharacterBodyProfile bodyProfile;
+
         [Header("Personality")]
         public CitizenSpawnSettings personalitySettings;
         
@@ -35,6 +38,8 @@ namespace Authoring
                 }
 
                 DependsOn(authoring.personalitySettings);
+                var profile = CharacterBodyProfile.Resolve(authoring.bodyProfile);
+                DependsOn(profile);
                 
                 Entity entity = GetEntity(
                     TransformUsageFlags.Dynamic
@@ -45,6 +50,7 @@ namespace Authoring
                     AddComponent<InitialZombieTag>(entity);
                 
                 AddComponent<Citizen>(entity);
+                AddComponent(entity, profile.Body);
                 AddComponent(entity, new CharacterTeam { Value = Team.Survivors });
                 AddComponent<CharacterControl>(entity);
                 AddComponent<CitizenLifeMode>(entity);
@@ -97,7 +103,6 @@ namespace Authoring
                 {
                     CollisionModifier = 1f,
                     AttackModifier = 1f,
-                    Radius = 0.45f,
                     Enabled = 1
                 });
 
@@ -106,7 +111,6 @@ namespace Authoring
                 AddComponent(entity, new KnockdownTarget
                 {
                     Susceptibility = 1f + personality.Clumsiness,
-                    Radius = 0.45f,
                     State = BodyState.Standing,
                     LyingPose = LyingPose.Back,
                     Timer = 0f,

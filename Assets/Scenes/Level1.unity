@@ -967,6 +967,7 @@ MonoBehaviour:
   animationVariantSettings: {fileID: 11400000, guid: b7c352ea080f9aa46a5b71bbc5c2f97b, type: 2}
   visualsRoot: {fileID: 945632915}
   attackTrajectories: 1
+  combatBodyGizmos: 3
 --- !u!4 &1582347847
 Transform:
   m_ObjectHideFlags: 0

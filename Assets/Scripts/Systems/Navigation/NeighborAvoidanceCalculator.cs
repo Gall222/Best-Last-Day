@@ -9,24 +9,26 @@ namespace Systems.Navigation
         private const float MinDistanceSq = 0.0001f;
         private const float MinCorrectionLength = 0.001f;
 
-        // The 3x3 search covers interaction radii up to one cell.
-        public static float3 Calculate(float3 position, float3 desiredDirection, float radius,
-            in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid) =>
-            Calculate(position, desiredDirection, radius, grid, Entity.Null);
-
-        public static float3 Calculate(float3 position, float3 desiredDirection, float radius,
-            in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid, Entity excludedEntity)
+        public static float3 Calculate(float3 position, float3 desiredDirection, float behaviorRadius,
+            in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid, float ownRadius,
+            float largest, Entity excludedEntity = default)
         {
             int2 currentCell = NeighborSpatialGrid.GetCell(position.xz);
             float3 avoidance = float3.zero;
-            float radiusSq = radius * radius;
+            float reach = math.max(behaviorRadius, ownRadius + largest);
+            int2 min = currentCell - 1, max = currentCell + 1;
+            if (reach > NeighborSpatialGrid.CellSize)
+            {
+                min = NeighborSpatialGrid.GetCell(position.xz - reach);
+                max = NeighborSpatialGrid.GetCell(position.xz + reach);
+            }
 
             // Keep X outermost and preserve the map's iteration order within each cell.
-            for (int x = -1; x <= 1; x++)
+            for (int x = min.x; x <= max.x; x++)
             {
-                for (int z = -1; z <= 1; z++)
+                for (int z = min.y; z <= max.y; z++)
                 {
-                    int2 cell = currentCell + new int2(x, z);
+                    int2 cell = new int2(x, z);
                     if (!grid.TryGetFirstValue(cell, out var neighbor, out var iterator))
                         continue;
 
@@ -34,7 +36,9 @@ namespace Systems.Navigation
                     {
                         if (excludedEntity != Entity.Null && neighbor.Entity == excludedEntity)
                             continue;
-                        Accumulate(ref avoidance, position, desiredDirection, neighbor, radius, radiusSq);
+                        // The behavior radius already includes normal body clearance.
+                        float radius = math.max(behaviorRadius, ownRadius + neighbor.CollisionRadius);
+                        Accumulate(ref avoidance, position, desiredDirection, neighbor, radius, radius * radius);
                     } while (grid.TryGetNextValue(out neighbor, ref iterator));
                 }
             }

@@ -5,6 +5,7 @@ namespace Components
 {
     public struct CitizenSpawnConfig : IComponentData
     {
+        public CharacterBody Body;
         public int Count;
         public bool HasSpawned;
         public float Speed;

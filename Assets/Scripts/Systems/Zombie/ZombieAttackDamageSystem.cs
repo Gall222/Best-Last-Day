@@ -77,7 +77,8 @@ namespace Systems.Zombie
                     var actor = SystemAPI.GetComponent<Unity.Transforms.LocalTransform>(entity);
                     if (!SystemAPI.HasComponent<Building>(entrance.Building) ||
                         !EntranceAccess.CanStrike(physics.CollisionWorld, entrance, actor.Position,
-                            math.forward(actor.Rotation), attackData.AttackRange))
+                            math.forward(actor.Rotation), attackData.AttackRange,
+                            Movement.MovementCapsule.FromBody(SystemAPI.GetComponent<CharacterBody>(entity), actor.Scale)))
                         continue;
 
                     door.Health = math.max(0f, door.Health - attackData.Damage);

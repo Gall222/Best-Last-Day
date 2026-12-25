@@ -236,6 +236,7 @@ namespace Systems.Zombie
                 transforms,
                 knockdownTargets,
                 stateLookup,
+                SystemAPI.GetComponentLookup<CharacterBody>(true),
                 ref grid
             );
             return grid;
