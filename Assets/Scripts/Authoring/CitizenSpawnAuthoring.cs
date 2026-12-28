@@ -84,6 +84,7 @@ namespace Authoring
                     CitizenVisualVariant variant =
                         authoring.settings.prefabs[i];
 
+                    DependsOn(variant);
                     if (variant == null || variant.prefab == null)
                     {
                         Debug.LogWarning(

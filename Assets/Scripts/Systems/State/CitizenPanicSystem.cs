@@ -21,6 +21,8 @@ namespace Systems.State
 
         public void OnCreate(ref SystemState state)
         {
+            // Don't validate the streamed config before there are citizens to process.
+            state.RequireForUpdate<Citizen>();
             _nodes = state.GetEntityQuery(ComponentType.ReadOnly<PanicPoint>(),
                 ComponentType.ReadOnly<PanicPointConnection>());
             _panicConfigQuery = state.GetEntityQuery(

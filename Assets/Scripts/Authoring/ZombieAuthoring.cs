@@ -23,42 +23,40 @@ namespace Authoring
         private Entity _entity;
         private bool _entityCreated;
 
-        private void Start()
+        private System.Collections.IEnumerator Start()
         {
-            CreateZombie();
-        }
-
-        private void CreateZombie()
-        {
-            _world = World.DefaultGameObjectInjectionWorld;
-
-            if (_world == null || !_world.IsCreated)
-            {
-                Debug.LogError("ZombieAuthoring: ECS World не найден!", this);
-                return;
-            }
-            EntityManager entityManager = _world.EntityManager;
-            EntityQuery configQuery = entityManager.CreateEntityQuery(
-                ComponentType.ReadOnly<ZombieVirusConfig>()
-            );
-
-            if (configQuery.CalculateEntityCount() != 1)
-            {
-                Debug.LogError("ZombieAuthoring: ZombieVirusConfig не найден или существует в нескольких экземплярах!", this);
-                configQuery.Dispose();
-                return;
-            }
-
-            ZombieVirusConfig config = configQuery.GetSingleton<ZombieVirusConfig>();
-            configQuery.Dispose();
-
             if (visualManager == null)
             {
                 Debug.LogError("ZombieAuthoring: VisualManager не назначен!", this);
-                return;
+                yield break;
             }
 
-            
+            // The configuration is streamed with the SubScene, possibly after Start.
+            while (true)
+            {
+                _world = World.DefaultGameObjectInjectionWorld;
+                if (_world is { IsCreated: true })
+                {
+                    var manager = _world.EntityManager;
+                    using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<ZombieVirusConfig>());
+                    int count = query.CalculateEntityCount();
+                    if (count > 1)
+                    {
+                        Debug.LogError($"ZombieAuthoring: найдено несколько ZombieVirusConfig ({count})!", this);
+                        yield break;
+                    }
+                    if (count == 1)
+                    {
+                        CreateZombie(manager, query.GetSingleton<ZombieVirusConfig>());
+                        yield break;
+                    }
+                }
+                yield return null;
+            }
+        }
+
+        private void CreateZombie(EntityManager entityManager, ZombieVirusConfig config)
+        {
             var body = CharacterBodyProfile.Resolve(bodyProfile).Body;
             _entity = entityManager.CreateEntity();
             _entityCreated = true;
