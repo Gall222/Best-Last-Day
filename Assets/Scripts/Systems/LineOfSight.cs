@@ -31,8 +31,12 @@ namespace Systems
         public bool VisiblePoint(Entity viewer, float3 to)
         {
             if (!_enabled || _world.NumStaticBodies == 0) return true;
-            float3 from = _roots[viewer].TransformPoint(_profiles.GetRefRO(viewer).ValueRO.EyePoint);
-            if (math.all(from == to))
+            return VisibleBetween(_roots[viewer].TransformPoint(_profiles.GetRefRO(viewer).ValueRO.EyePoint), to);
+        }
+
+        public bool VisibleBetween(float3 from, float3 to)
+        {
+            if (!_enabled || _world.NumStaticBodies == 0 || math.all(from == to))
                 return true;
 
             var ray = new RaycastInput { Start = from, End = to, Filter = CollisionFilter.Default };
