@@ -10,22 +10,30 @@ namespace Visuals
         internal readonly Vector3 Start, End;
         private readonly float _radius;
 
-        private CharacterPickVolume(in LocalTransform root, in CharacterBody profile, in KnockdownTarget body)
+        private CharacterPickVolume(in LocalTransform root, in CharacterBody profile, in KnockdownTarget body, bool aiming)
         {
+            if (aiming)
+            {
+                var capsule = new Systems.MeleeBody(profile, body, root);
+                Start = capsule.Bottom;
+                End = capsule.Top;
+                _radius = capsule.Radius;
+                return;
+            }
             var shape = body.State == BodyState.Lying ? profile.PronePick.ForFall(body.LyingPose) : profile.Pick;
             shape.ToWorld(root, out var a, out var b, out _radius);
             Start = a;
             End = b;
         }
 
-        internal static bool TryGet(EntityManager em, Entity entity, out CharacterPickVolume volume)
+        internal static bool TryGet(EntityManager em, Entity entity, out CharacterPickVolume volume, bool aiming = false)
         {
             volume = default;
             if (!em.HasComponent<CharacterBody>(entity) || !em.HasComponent<LocalTransform>(entity) ||
                 !em.HasComponent<KnockdownTarget>(entity) || em.HasComponent<InsideBuilding>(entity))
                 return false;
             volume = new CharacterPickVolume(em.GetComponentData<LocalTransform>(entity),
-                em.GetComponentData<CharacterBody>(entity), em.GetComponentData<KnockdownTarget>(entity));
+                em.GetComponentData<CharacterBody>(entity), em.GetComponentData<KnockdownTarget>(entity), aiming);
             return true;
         }
 

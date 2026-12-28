@@ -10,6 +10,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using Unity.Transforms;
+using Visuals;
 using Visuals.Managers;
 using Ray = UnityEngine.Ray;
 using Material = UnityEngine.Material;
@@ -29,6 +30,11 @@ public sealed class StrategySelectionController : MonoBehaviour
     [SerializeField, Min(0f)] private float groundOffset = 0.04f;
     [SerializeField, Min(0f)] private float buildingPadding = 0.15f;
     [SerializeField, ColorUsage(false)] private Color selectionColor = Color.cyan;
+
+    [SerializeField] private HealthRings healthRings = new();
+    private const float AimSearchInterval = .1f;
+    private float _nextAimSearch;
+    private int _usedRings;
 
     private const float DragThreshold = 6f;
     private readonly List<Entity> _selected = new();
@@ -85,6 +91,7 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     private void OnEnable()
     {
+        CombatIncidentStream.DamageDelivered += healthRings.Damaged;
         var ui = InputSystem.actions?.FindActionMap("UI");
         _point = ui?.FindAction("Point");
         _click = ui?.FindAction("Click");
@@ -95,6 +102,9 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     private void OnDisable()
     {
+        CombatIncidentStream.DamageDelivered -= healthRings.Damaged;
+        healthRings.Reset();
+        _nextAimSearch = 0f;
         CancelGesture();
         HideMarkers();
     }
@@ -175,18 +185,28 @@ public sealed class StrategySelectionController : MonoBehaviour
     {
         var world = World.DefaultGameObjectInjectionWorld;
         ValidateSelection(world);
-        if (InThirdPerson)
+        if (world == null || !world.IsCreated)
         {
             CancelGesture();
+            healthRings.Reset();
             HideMarkers();
             return;
         }
-        if (world != null && world.IsCreated && _strategy.isActiveAndEnabled && _camera.isActiveAndEnabled &&
+        if (!InThirdPerson && _strategy.isActiveAndEnabled && _camera.isActiveAndEnabled &&
             _point != null && _point.enabled && _click != null && _click.enabled && Mouse.current is { } mouse)
             HandlePointer(world, mouse);
         else CancelGesture();
 
-        if (_line && SelectedEntity != Entity.Null) UpdateMarker();
+        if (!_line) return;
+        bool building = !InThirdPerson && SelectedEntity != Entity.Null &&
+            world.EntityManager.HasComponent<Building>(SelectedEntity);
+        _line.enabled = building && UpdateBuilding();
+        var viewer = _strategy.ControlledCharacter;
+        healthRings.SetSubject(world, viewer);
+        float now = Time.unscaledTime;
+        var aimed = AimTarget(world, viewer, now);
+        healthRings.Collect(aimed, !InThirdPerson && !building ? _selected : null, now);
+        UpdateRings(world);
     }
 
     private void OnApplicationFocus(bool focused)
@@ -284,10 +304,47 @@ public sealed class StrategySelectionController : MonoBehaviour
         else TrySelect(world, result);
     }
 
+    private Entity AimTarget(World world, Entity viewer, float now)
+    {
+        if (viewer == Entity.Null || !_strategy.IsAiming || !_camera.isActiveAndEnabled ||
+            !visuals || !TryPhysics(world, out var physics))
+        {
+            _nextAimSearch = 0f;
+            return Entity.Null;
+        }
+
+        var ray = _camera.ViewportPointToRay(new Vector3(.5f, .5f));
+        float range = _camera.farClipPlane - _camera.nearClipPlane;
+        StrategyBoxPicker.FirstSolid(physics.CollisionWorld, ray, ref range);
+        if (now >= _nextAimSearch)
+        {
+            _nextAimSearch = now + AimSearchInterval;
+            return visuals.PickCharacter(world, ray, range, viewer);
+        }
+
+        // Revalidate the previous candidate every frame, even between broad searches.
+        Entity e = healthRings.Target;
+        return e != Entity.Null && e != viewer && visuals.TryGetVisibleTransform(world, e, out _) &&
+            HealthRings.Alive(new SelectionInfoReader(world), e) &&
+            CharacterPickVolume.TryGet(world.EntityManager, e, out var volume, true) &&
+            volume.Distance(ray, range) < range ? e : Entity.Null;
+    }
+
     private void HideMarkers()
     {
         if (_line) _line.enabled = false;
-        foreach (var ring in _rings) ring.enabled = false;
+        HideUnusedRings(0);
+    }
+
+    private void HideUnusedRings(int used)
+    {
+        // Scene teardown can destroy marker objects before the camera is disabled.
+        while (_usedRings > used)
+        {
+            var ring = _rings[--_usedRings];
+            if (ring) ring.enabled = false;
+        }
+        _usedRings = used;
     }
 
     private Vector3 MarkerPosition(Vector3 position)
@@ -296,68 +353,51 @@ public sealed class StrategySelectionController : MonoBehaviour
         return position;
     }
 
-    private void UpdateMarker()
+    private bool UpdateBuilding()
     {
-        var em = SelectedWorld.EntityManager;
-        bool building = em.HasComponent<Building>(SelectedEntity);
-        if (_geometryDirty)
+        if (!_geometryDirty) return true;
+        _line.startColor = _line.endColor = selectionColor;
+        _line.widthMultiplier = lineWidth;
+        if (!DrawBuilding()) return false;
+        _geometryDirty = false;
+        return true;
+    }
+
+    private void UpdateRings(World world)
+    {
+        int used = 0;
+        var em = world.EntityManager;
+        var reader = new SelectionInfoReader(world);
+        foreach (var pair in healthRings.Opacity)
         {
-            _line.enabled = false;
-            _line.startColor = _line.endColor = selectionColor;
-            _line.widthMultiplier = lineWidth;
-            if (building)
+            Entity e = pair.Key;
+            if (!visuals || !visuals.TryGetVisibleTransform(world, e, out var root) ||
+                !em.HasComponent<CharacterBody>(e) || !em.HasComponent<LocalTransform>(e)) continue;
+            if (_circle == null)
             {
-                if (!DrawBuilding()) return;
-            }
-            else
-            {
-                if (_circle == null)
+                _circle = new Vector3[ringSegments];
+                for (int j = 0; j < ringSegments; j++)
                 {
-                    _circle = new Vector3[ringSegments];
-                    for (int j = 0; j < ringSegments; j++)
-                    {
-                        float angle = j * 2f * Mathf.PI / ringSegments;
-                        _circle[j] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                    }
-                    foreach (var ring in _rings) ConfigureRing(ring);
-                }
-                ConfigureRing(_line);
-                while (_rings.Count < _selected.Count - 1)
-                {
-                    var ring = CreateLine();
-                    ConfigureRing(ring);
-                    _rings.Add(ring);
+                    float angle = j * 2f * Mathf.PI / ringSegments;
+                    _circle[j] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                 }
             }
-            _geometryDirty = false;
-        }
-        if (building) { _line.enabled = true; return; }
-        for (int i = 0; i < _selected.Count; i++)
-        {
-            var line = i == 0 ? _line : _rings[i - 1];
-            if (!em.HasComponent<CharacterBody>(_selected[i]) || !em.HasComponent<LocalTransform>(_selected[i]) ||
-                !visuals || !visuals.TryGetVisibleTransform(SelectedWorld, _selected[i], out var root))
+            if (used == _rings.Count) _rings.Add(CreateLine());
+            else if (!_rings[used]) _rings[used] = CreateLine();
+            var line = _rings[used++];
+            float radius = em.GetComponentData<CharacterBody>(e).RingRadius *
+                math.abs(em.GetComponentData<LocalTransform>(e).Scale);
+            if (line.positionCount != ringSegments || line.GetPosition(0).x != radius)
             {
-                line.enabled = false;
-                continue;
+                line.positionCount = ringSegments;
+                for (int j = 0; j < ringSegments; j++) line.SetPosition(j, _circle[j] * radius);
             }
-            float radius = em.GetComponentData<CharacterBody>(_selected[i]).RingRadius *
-                math.abs(em.GetComponentData<LocalTransform>(_selected[i]).Scale);
-            // Scale only the vertices. Width and the shared building renderer stay independent.
-            if (line.GetPosition(0).x != radius)
-                for (int j = 0; j < _circle.Length; j++)
-                    line.SetPosition(j, _circle[j] * radius);
+            line.widthMultiplier = lineWidth;
+            line.startColor = line.endColor = healthRings.Tint(reader, e, pair.Value);
             line.transform.SetPositionAndRotation(MarkerPosition(root.position), Quaternion.identity);
             line.enabled = true;
         }
-    }
-
-    private void ConfigureRing(LineRenderer line)
-    {
-        line.startColor = line.endColor = selectionColor;
-        line.widthMultiplier = lineWidth;
-        line.positionCount = _circle.Length;
-        line.SetPositions(_circle);
+        HideUnusedRings(used);
     }
 
     private bool DrawBuilding()

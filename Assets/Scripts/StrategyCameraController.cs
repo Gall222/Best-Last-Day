@@ -36,6 +36,7 @@ public sealed class StrategyCameraController : MonoBehaviour
 
     [SerializeField] private ThirdPersonOrbit thirdPerson = new();
     public bool InThirdPerson => _subject != Entity.Null;
+    internal Entity ControlledCharacter => _subject;
 
     private World _world;
     private Entity _subject;

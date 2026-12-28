@@ -28,6 +28,15 @@ namespace Components
     {
         private ulong lastId;
 
+        // Main-thread observer at the stream's single consumption point, also for Burst producers.
+        internal static event System.Action<World, Entity> DamageDelivered;
+
+        internal static void DeliverDamage(World world, in CombatIncident incident)
+        {
+            if (incident.Damage > 0f)
+                DamageDelivered?.Invoke(world, incident.Victim);
+        }
+
         public static void Ensure(EntityManager em)
         {
             using var query = em.CreateEntityQuery(ComponentType.ReadOnly<CombatIncidentStream>());

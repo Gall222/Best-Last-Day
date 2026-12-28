@@ -367,17 +367,19 @@ namespace Visuals.Managers
                     yield return (entity, root);
         }
 
-        internal Entity PickCharacter(World world, Ray ray, float limit)
+        internal Entity PickCharacter(World world, Ray ray, float limit, Entity viewer = default)
         {
             if (!_initialized || world != _visualWorld || !world.IsCreated) return Entity.Null;
             Entity nearest = Entity.Null;
+            bool aiming = viewer != Entity.Null;
+            var reader = new SelectionInfoReader(world);
             foreach (var pair in _visuals)
             {
                 var visual = pair.Value;
-                if (!Visible(visual)) continue;
-                if (!CharacterPickVolume.TryGet(_entityManager, pair.Key, out var volume)) continue;
+                if (pair.Key == viewer || !Visible(visual)) continue;
+                if (!CharacterPickVolume.TryGet(_entityManager, pair.Key, out var volume, aiming)) continue;
                 float distance = volume.Distance(ray, limit);
-                if (distance >= limit) continue;
+                if (distance >= limit || (aiming && !HealthRings.Alive(reader, pair.Key))) continue;
                 limit = distance;
                 nearest = pair.Key;
             }

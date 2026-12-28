@@ -270,6 +270,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9da3183aa7b743a4a214f02851d3acca, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Authoring.ZombieTestAuthoring
+  bodyProfile: {fileID: 0}
   visualManager: {fileID: 1582347846}
   variantId: 0
 --- !u!1 &330585543
@@ -444,7 +445,6 @@ MonoBehaviour:
     minDistance: 1
     maxDistance: 8
     zoomStep: 0.5
-    focusHeight: 2
     sensitivity: 0.15
     minPitch: -25
     maxPitch: 75
@@ -454,8 +454,6 @@ MonoBehaviour:
     obstacleRadius: 0.25
     transitionDuration: 0.55
     aimDistance: 2.5
-    shoulderOffset: 0.14
-    aimFocusHeight: 3
     aimTransitionDuration: 0.2
     aimSensitivityMultiplier: 0.75
 --- !u!114 &330585549
@@ -471,16 +469,21 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StrategySelectionController
   visuals: {fileID: 1582347846}
-  pickRadius: 0.7
-  standingHeight: 1.8
-  lyingLength: 1.8
-  characterRingRadius: 0.55
   ringSegments: 40
-  lineWidth: 0.06
+  lineWidth: 0.15
   minimumGroundY: 0.25
   groundOffset: 0.04
   buildingPadding: 0.15
   selectionColor: {r: 0, g: 0.12460315, b: 1, a: 1}
+  healthRings:
+    healthy: {r: 0, g: 1, b: 0, a: 1}
+    wounded: {r: 1, g: 0.5, b: 0, a: 1}
+    critical: {r: 1, g: 0, b: 0, a: 1}
+    neutral: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+    damageDuration: 3
+    damageFade: 0.3
+    aimDuration: 3
+    aimFade: 0.3
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0

@@ -39,7 +39,7 @@ internal readonly struct SelectionInfoReader
         return (Monster(e) ? "Зомби " : "Житель ") + id;
     }
 
-    private bool Health(Entity e, out float current, out float max)
+    internal bool Health(Entity e, out float current, out float max)
     {
         current = max = 0;
         if (Monster(e))

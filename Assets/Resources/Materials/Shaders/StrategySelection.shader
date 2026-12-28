@@ -9,6 +9,7 @@ Shader "BestLastDay/StrategySelection"
             Cull Off
             ZWrite Off
             ZTest LEqual
+            Blend SrcAlpha OneMinusSrcAlpha
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag

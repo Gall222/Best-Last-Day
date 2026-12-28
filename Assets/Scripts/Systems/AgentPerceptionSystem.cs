@@ -60,8 +60,9 @@ namespace Systems
                 {
                     var hit = events[i];
                     Entity victim = hit.Victim;
-                    if (hit.Kind != CombatIncidentKind.Damage ||
-                        !recipients.TryGetComponent(victim, out var recipient) ||
+                    if (hit.Kind != CombatIncidentKind.Damage) continue;
+                    CombatIncidentStream.DeliverDamage(state.World, hit);
+                    if (!recipients.TryGetComponent(victim, out var recipient) ||
                         !SystemAPI.HasComponent<Citizen>(victim) || SystemAPI.HasComponent<ZombieTag>(victim) ||
                         SystemAPI.HasComponent<InsideBuilding>(victim) ||
                         !states.TryGetComponent(victim, out var status) || status.Value == CitizenState.Dead ||
