@@ -18,10 +18,10 @@ namespace Systems.Zombie
             in NativeParallelMultiHashMap<int2, NeighborGridEntry> grid, float radius, float largest, Entity entity)
         {
             bool aiming = input.AimHeld && attack.AttackRange > 0f;
-            bool combat = aiming || attack.Manual;
+            bool combat = aiming || attack.Manual || input.FreeAim;
             var motion = new CharacterMotion { Aiming = aiming, Combat = combat };
             float turnRate = config.Local.TurnRate;
-            if (combat)
+            if (aiming || attack.Manual)
             {
                 float3 direction = attack.Manual ? attack.ManualDirection : input.AimDirection(attack.AttackRange);
                 float3 facing = MovementSteering.Steer(transform.Rotation, direction,

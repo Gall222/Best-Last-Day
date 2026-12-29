@@ -32,6 +32,8 @@ public sealed class ThirdPersonOrbit
     private Vector3 focus, startFocus;
     private float previousRange;
 
+    internal float TransitionDuration => transitionDuration;
+
     public void Validate()
     {
         maxDistance = Mathf.Max(minDistance, maxDistance);
@@ -52,6 +54,19 @@ public sealed class ThirdPersonOrbit
         elapsed = aim = 0;
     }
 
+    internal void BeginTopDown(Vector3 center, float heading, float elevation, float range, float tilt, float targetRange)
+    {
+        Begin(center, heading, elevation, range);
+        pitch = tilt;
+        zoom = targetRange;
+    }
+
+    internal void RotateAndZoom(float turn, float delta, float minimum, float maximum)
+    {
+        yaw = Mathf.Repeat(yaw + turn, 360f);
+        zoom = Mathf.Clamp(zoom - delta, minimum, maximum);
+    }
+
     public Vector3 Direction(Vector2 move, Vector2 look, float ticks, bool aiming, out Vector3 forward)
     {
         if (aiming)
@@ -61,7 +76,7 @@ public sealed class ThirdPersonOrbit
         }
         yaw = Mathf.Repeat(yaw + look.x * sensitivity, 360f);
         pitch = Mathf.Clamp(pitch - look.y * sensitivity, minPitch, maxPitch);
-        zoom = Mathf.Clamp(zoom - ticks * zoomStep, minDistance, maxDistance);
+        RotateAndZoom(0, ticks * zoomStep, minDistance, maxDistance);
         var heading = Quaternion.Euler(0, yaw, 0);
         forward = heading * Vector3.forward;
         return heading * Vector3.ClampMagnitude(new Vector3(move.x, 0, move.y), 1);

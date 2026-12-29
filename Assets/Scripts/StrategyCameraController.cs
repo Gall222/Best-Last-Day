@@ -34,6 +34,23 @@ public sealed class StrategyCameraController : MonoBehaviour
     [SerializeField] private Vector2 maxBoundsXZ = new Vector2(50f, 50f);
     [SerializeField] private float groundHeight;
 
+    private enum ManualView { ThirdPerson, TopDown }
+    [Header("Manual Camera")]
+    [SerializeField] private ManualView manualView = ManualView.TopDown;
+    [Header("Top Down")]
+    [SerializeField, Range(1, 89)] private float topDownPitch = 65;
+    [SerializeField, Min(.1f)] private float topDownDistance = 12;
+    [SerializeField, Min(.1f)] private float topDownMinDistance = 6;
+    [SerializeField, Min(.1f)] private float topDownMaxDistance = 20;
+    [SerializeField, Range(1, 179)] private float topDownFieldOfView = 45;
+
+    private ManualView _activeView;
+    private bool _blockPress, _returning;
+    private float _strategyFov, _startFov, _transition;
+    private Pose _returnPose;
+    internal bool TopDown => InThirdPerson && _activeView == ManualView.TopDown;
+    internal bool ShowReticle => TopDown ? _focused && !Cursor.visible : IsAiming;
+
     [SerializeField] private ThirdPersonOrbit thirdPerson = new();
     public bool InThirdPerson => _subject != Entity.Null;
     internal Entity ControlledCharacter => _subject;
@@ -100,6 +117,12 @@ public sealed class StrategyCameraController : MonoBehaviour
     {
         if (_cameraMap == null) return;
         if (InThirdPerson) ExitThirdPerson();
+        if (_returning)
+        {
+            _returning = false;
+            _camera.fieldOfView = _strategyFov;
+            ApplyPose();
+        }
         _cameraMap.Disable();
         if (_restorePlayer) _playerMap.Enable();
         _cameraMap = null;
@@ -109,14 +132,19 @@ public sealed class StrategyCameraController : MonoBehaviour
     {
         _focused = focused;
         if (!InThirdPerson) return;
-        if (!focused) ClearCommand();
-        else LockCursor();
+        if (!focused)
+        {
+            ClearCommand();
+            _blockPress = true;
+            if (TopDown) Cursor.visible = true;
+        }
+        else SetCursor();
     }
 
-    private static void LockCursor()
+    private void SetCursor()
     {
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        Cursor.lockState = TopDown ? CursorLockMode.None : CursorLockMode.Locked;
+        Cursor.visible = TopDown;
     }
 
     private void ClearCommand()
@@ -129,10 +157,15 @@ public sealed class StrategyCameraController : MonoBehaviour
     private void ExitThirdPerson()
     {
         ClearCommand();
+        _returning = TopDown || !Mathf.Approximately(_camera.fieldOfView, _strategyFov);
+        _returnPose = new Pose(transform.position, transform.rotation);
+        _startFov = _camera.fieldOfView;
+        _transition = 0;
         if (_world is { IsCreated: true }) _physics.Dispose();
         _world = null;
         _subject = Entity.Null;
         _playerMap.Disable();
+        _rotate.Disable();
         _cameraMap.Enable();
         if (_camera) _camera.nearClipPlane = _strategyNearClip;
         Cursor.lockState = _cursorLock;
@@ -142,7 +175,7 @@ public sealed class StrategyCameraController : MonoBehaviour
         _targetDistance = _distance;
         _targetYaw = _yaw;
         _yawVelocity = _zoomVelocity = 0;
-        ApplyPose();
+        if (!_returning) ApplyPose();
     }
 
     // Update reads input before simulation. LateUpdate also observes transitions
@@ -169,7 +202,7 @@ public sealed class StrategyCameraController : MonoBehaviour
             _isCitizen = world.EntityManager.HasComponent<Citizen>(subject);
             _lastPosition = world.EntityManager.GetComponentData<LocalTransform>(subject).Position;
             _physics = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<PhysicsWorldSingleton>());
-            thirdPerson.Begin(new Vector3(_focus.x, groundHeight, _focus.y), _yaw, cameraPitch, _distance);
+            if (!_returning) _strategyFov = _camera.fieldOfView;
             // Keep the swept near plane smaller than the character capsule at a wall.
             _strategyNearClip = _camera.nearClipPlane;
             _camera.nearClipPlane = Mathf.Min(_strategyNearClip, OrbitNearClip);
@@ -177,9 +210,85 @@ public sealed class StrategyCameraController : MonoBehaviour
             _playerMap.Enable();
             _cursorLock = Cursor.lockState;
             _cursorVisible = Cursor.visible;
-            if (_focused) LockCursor();
+            BeginView(true);
         }
+        else if (_activeView != manualView) BeginView();
         return system;
+    }
+
+    private void BeginView(bool entering = false)
+    {
+        _activeView = manualView;
+        ClearCommand();
+        _rotate.Disable();
+        _blockPress = _attack.IsPressed() || Mouse.current?.leftButton.isPressed == true;
+        var heading = transform.eulerAngles.y;
+        var elevation = Mathf.DeltaAngle(0, transform.eulerAngles.x);
+        float range = entering && !_returning ? _distance : Vector3.Distance(transform.position, _lastPosition);
+        var center = transform.position + transform.forward * range;
+        _startFov = _camera.fieldOfView;
+        _transition = 0;
+        _returning = false;
+        if (TopDown)
+        {
+            _rotate.Enable();
+            thirdPerson.BeginTopDown(center, heading, elevation, range, topDownPitch, topDownDistance);
+        }
+        else thirdPerson.Begin(center, heading, elevation, range);
+        if (_focused) SetCursor();
+    }
+
+    private float Transition(float dt)
+    {
+        _transition += dt;
+        float duration = thirdPerson.TransitionDuration;
+        return duration <= 0 ? 1 : Mathf.SmoothStep(0, 1, _transition / duration);
+    }
+
+    private void ReadTopDown(ref CharacterInput input, bool standing)
+    {
+        var mouse = Mouse.current;
+        bool blocked = mouse == null || !_camera.pixelRect.Contains(mouse.position.ReadValue()) ||
+            StrategySelectionController.OverUI(mouse) || StrategyInfoPanel.BlocksManualPointer(mouse.position.ReadValue());
+        if (blocked && (_attack.IsPressed() || _attack.WasPressedThisFrame())) _blockPress = true;
+        blocked |= _blockPress;
+        Cursor.visible = blocked || !standing;
+        float wheel = blocked ? 0 : WheelTicks(mouse.scroll.y.ReadValue());
+        thirdPerson.RotateAndZoom(_rotate.ReadValue<float>() * rotationSpeed * Time.unscaledDeltaTime,
+            wheel * zoomStep, topDownMinDistance, topDownMaxDistance);
+        var move = Vector2.ClampMagnitude(_walk.ReadValue<Vector2>(), 1);
+        input.Direction = Quaternion.Euler(0, transform.eulerAngles.y, 0) * new Vector3(move.x, 0, move.y);
+        input.FreeAim = true;
+        input.AimOffset = 0;
+        input.AimHeld = standing && !blocked;
+        if (!input.AimHeld) return;
+        var ray = AimRay();
+        if (!_physics.TryGetSingleton<PhysicsWorldSingleton>(out var physics) || physics.NumBodies == 0 ||
+            !TryCursorHeading(ray, physics.CollisionWorld, out var direction))
+        {
+            input.AimHeld = false;
+            return;
+        }
+        input.AimForward = direction;
+    }
+
+    internal UnityEngine.Ray AimRay() => TopDown && Mouse.current != null
+        ? _camera.ScreenPointToRay(Mouse.current.position.ReadValue())
+        : _camera.ViewportPointToRay(new Vector3(.5f, .5f));
+
+    private bool TryCursorHeading(UnityEngine.Ray ray, in CollisionWorld collision, out Vector3 direction)
+    {
+        direction = default;
+        float limit = _camera.farClipPlane - _camera.nearClipPlane;
+        // Ignore the projection of our own body, including the head above the feet.
+        if (Visuals.CharacterPickVolume.TryGet(_world.EntityManager, _subject, out var body, true) &&
+            body.Distance(ray, limit) < limit) return false;
+        var floor = new UnityEngine.Plane(Vector3.up, _lastPosition);
+        if (!floor.Raycast(ray, out float distance) || distance > limit) return false;
+        // Stop at a wall before the ground plane. Never snap to a target.
+        StrategyBoxPicker.FirstSolid(collision, ray, ref distance);
+        direction = Vector3.ProjectOnPlane(ray.GetPoint(distance) - _lastPosition, Vector3.up).normalized;
+        return direction != Vector3.zero;
     }
 
     private void ReadCommand(CharacterControlSystem system)
@@ -192,23 +301,28 @@ public sealed class StrategyCameraController : MonoBehaviour
                 _subject, CharacterControlSystem.Action.Release);
             return;
         }
-        if (Cursor.lockState != CursorLockMode.Locked) LockCursor();
         var input = _world.EntityManager.GetComponentData<CharacterInput>(_subject);
-        input.AimHeld = _aim.IsPressed() &&
-            _world.EntityManager.GetComponentData<KnockdownTarget>(_subject).State == BodyState.Standing;
-        input.Direction = thirdPerson.Direction(_walk.ReadValue<Vector2>(), _look.ReadValue<Vector2>(),
-            WheelTicks(Mouse.current?.scroll.y.ReadValue() ?? 0f), input.AimHeld, out var heading);
-        input.Sprint = _isCitizen && (_sprint.IsPressed() || Keyboard.current?.rightShiftKey.isPressed == true);
-        input.AttackRequested = input.AimHeld && (_attack.WasPressedThisFrame() || _attack.IsPressed());
-        if (input.AimHeld)
+        bool standing = _world.EntityManager.GetComponentData<KnockdownTarget>(_subject).State == BodyState.Standing;
+        if (!_attack.IsPressed() && !_attack.WasPressedThisFrame()) _blockPress = false;
+        if (TopDown) ReadTopDown(ref input, standing);
+        else
         {
-            var ray = _camera.ViewportPointToRay(new Vector3(.5f, .5f));
-            // Measure the resolved shoulder offset in the displayed frame, then rotate it
-            // with this input sample. The camera transform receives the new yaw in LateUpdate.
-            var displayedForward = Vector3.ProjectOnPlane(ray.direction, Vector3.up).normalized;
-            input.AimForward = heading;
-            input.AimOffset = Vector3.Dot(ray.origin - _lastPosition, Vector3.Cross(Vector3.up, displayedForward));
+            if (Cursor.lockState != CursorLockMode.Locked) SetCursor();
+            input.AimHeld = _aim.IsPressed() && standing;
+            input.Direction = thirdPerson.Direction(_walk.ReadValue<Vector2>(), _look.ReadValue<Vector2>(),
+                WheelTicks(Mouse.current?.scroll.y.ReadValue() ?? 0f), input.AimHeld, out var heading);
+            if (input.AimHeld)
+            {
+                var ray = AimRay();
+                // Preserve the displayed shoulder offset with this frame's new heading.
+                var displayedForward = Vector3.ProjectOnPlane(ray.direction, Vector3.up).normalized;
+                input.AimForward = heading;
+                input.AimOffset = Vector3.Dot(ray.origin - _lastPosition, Vector3.Cross(Vector3.up, displayedForward));
+            }
         }
+        input.Sprint = _isCitizen && (_sprint.IsPressed() || Keyboard.current?.rightShiftKey.isPressed == true);
+        input.AttackRequested = input.AimHeld && !_blockPress &&
+            (_attack.WasPressedThisFrame() || _attack.IsPressed());
         _world.EntityManager.SetComponentData(_subject, input);
     }
 
@@ -253,8 +367,9 @@ public sealed class StrategyCameraController : MonoBehaviour
             {
                 IsAiming = _focused && _world.EntityManager.GetComponentData<CharacterInput>(_subject).AimHeld &&
                     _world.EntityManager.GetComponentData<CharacterMotion>(_subject).Aiming;
+                _camera.fieldOfView = Mathf.Lerp(_startFov, TopDown ? topDownFieldOfView : _strategyFov, Transition(dt));
                 var pose = thirdPerson.Evaluate(_world.EntityManager.GetComponentData<LocalTransform>(_subject),
-                    _world.EntityManager.GetComponentData<CharacterBody>(_subject), dt, _camera, physics.CollisionWorld, _subject, IsAiming);
+                    _world.EntityManager.GetComponentData<CharacterBody>(_subject), dt, _camera, physics.CollisionWorld, _subject, !TopDown && IsAiming);
                 transform.SetPositionAndRotation(pose.position, pose.rotation);
             }
             return;
@@ -272,7 +387,16 @@ public sealed class StrategyCameraController : MonoBehaviour
     {
         var rotation = Quaternion.Euler(cameraPitch, _yaw, 0f);
         var center = new Vector3(_focus.x, groundHeight, _focus.y);
-        transform.SetPositionAndRotation(center - rotation * Vector3.forward * _distance, rotation);
+        var position = center - rotation * Vector3.forward * _distance;
+        if (_returning)
+        {
+            float t = Transition(Time.unscaledDeltaTime);
+            position = Vector3.Lerp(_returnPose.position, position, t);
+            rotation = Quaternion.Slerp(_returnPose.rotation, rotation, t);
+            _camera.fieldOfView = Mathf.Lerp(_startFov, _strategyFov, t);
+            _returning = t < 1;
+        }
+        transform.SetPositionAndRotation(position, rotation);
     }
 
     private Vector2 ClampFocus(Vector2 point) => Vector2.Max(minBoundsXZ, Vector2.Min(maxBoundsXZ, point));
@@ -282,6 +406,8 @@ public sealed class StrategyCameraController : MonoBehaviour
     private void ValidateSettings()
     {
         thirdPerson.Validate();
+        topDownMaxDistance = Mathf.Max(topDownMinDistance, topDownMaxDistance);
+        topDownDistance = Mathf.Clamp(topDownDistance, topDownMinDistance, topDownMaxDistance);
         moveSpeed = Mathf.Max(0f, moveSpeed);
         boostMultiplier = Mathf.Max(1f, boostMultiplier);
         rotationSpeed = Mathf.Max(0f, rotationSpeed);

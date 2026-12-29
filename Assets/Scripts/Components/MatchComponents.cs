@@ -29,6 +29,8 @@ namespace Components
         public bool Sprint;
         public bool AttackRequested;
         public bool AimHeld;
+        // Cursor-relative locomotion keeps facing independent of sprint and pointer capture.
+        public bool FreeAim;
         public float3 AimForward;
         public float AimOffset;
 

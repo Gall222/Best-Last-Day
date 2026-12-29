@@ -60,6 +60,15 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     internal static bool BlocksSelection() => BlocksPointer() ||
         (active && Mouse.current != null && active.counters.BlocksSelection(Mouse.current.position.ReadValue()));
 
+    internal static bool BlocksManualPointer(Vector2 pixel)
+    {
+        if (!active || active.reticle?.panel == null) return false;
+        var panel = active.reticle.panel;
+        pixel.y = Screen.height - pixel.y;
+        var hit = panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, pixel));
+        return hit != null && hit != panel.visualTree && hit.enabledInHierarchy;
+    }
+
     internal static bool BlocksPointer()
     {
         if (!active || Mouse.current == null) return false;
@@ -185,7 +194,20 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     {
         bool hidden = selection && selection.InThirdPerson;
         strategyLayer.style.display = hidden ? DisplayStyle.None : DisplayStyle.Flex;
-        reticle.style.display = hidden && selection.IsAiming ? DisplayStyle.Flex : DisplayStyle.None;
+        bool show = hidden && selection.ShowReticle;
+        reticle.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+        if (show)
+        {
+            Vector2 offset = Vector2.zero;
+            if (selection.TopDown && Mouse.current != null)
+            {
+                var pixel = Mouse.current.position.ReadValue();
+                pixel.y = Screen.height - pixel.y;
+                offset = reticle.parent.WorldToLocal(RuntimePanelUtils.ScreenToPanel(reticle.panel, pixel))
+                    - reticle.parent.contentRect.center;
+            }
+            reticle.style.translate = new Translate(offset.x, offset.y);
+        }
         if (hidden) return;
         if (countersDirty)
         {

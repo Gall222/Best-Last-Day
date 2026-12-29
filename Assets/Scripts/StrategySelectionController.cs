@@ -126,6 +126,8 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     // The caller supplies the owning world; Entity indices alone can coincide across worlds.
     public bool InThirdPerson => _strategy && _strategy.InThirdPerson;
+    internal bool TopDown => _strategy && _strategy.TopDown;
+    internal bool ShowReticle => _strategy && _strategy.ShowReticle;
     public bool IsAiming => _strategy && _strategy.IsAiming;
 
     public bool TrySelect(World world, Entity entity)
@@ -221,7 +223,7 @@ public sealed class StrategySelectionController : MonoBehaviour
         _dragging = false;
     }
 
-    private static bool OverUI(Mouse mouse) => StrategyInfoPanel.BlocksSelection() ||
+    internal static bool OverUI(Mouse mouse) => StrategyInfoPanel.BlocksSelection() ||
         (EventSystem.current && EventSystem.current.IsPointerOverGameObject(mouse.deviceId));
 
     private void HandlePointer(World world, Mouse mouse)
@@ -313,7 +315,7 @@ public sealed class StrategySelectionController : MonoBehaviour
             return Entity.Null;
         }
 
-        var ray = _camera.ViewportPointToRay(new Vector3(.5f, .5f));
+        var ray = _strategy.AimRay();
         float range = _camera.farClipPlane - _camera.nearClipPlane;
         StrategyBoxPicker.FirstSolid(physics.CollisionWorld, ray, ref range);
         if (now >= _nextAimSearch)

@@ -106,3 +106,10 @@ cUnity.VisualScripting.Generated/VisualScripting.Flow/UnitOptions.db
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
 /[Aa]ssets/Floreswa/
+
+# Licensed city source, generated assets and local comparison scene
+/Assets/Art/Environment/LilHouses/
+/Assets/Art/Environment/LilHouses.meta
+/SourceAssets/
+/Assets/Scenes/LilHousesScaleTest.unity
+/Assets/Scenes/LilHousesScaleTest.unity.meta

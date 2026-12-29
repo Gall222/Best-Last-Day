@@ -167,7 +167,7 @@ Transform:
   m_GameObject: {fileID: 9854547}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -60, y: 0.25, z: 106.6}
+  m_LocalPosition: {x: -93.5, y: 0.25, z: 106.6}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -593,6 +593,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Authoring.CitizenSpawnAuthoring
   settings: {fileID: 11400000, guid: 78cc0890d4d36f54ea4f260fef406b5f, type: 2}
+  bodyProfile: {fileID: 0}
 --- !u!114 &445376188
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -923,7 +924,7 @@ Transform:
   m_GameObject: {fileID: 828568126}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 49.6, y: 0.25, z: 2.8}
+  m_LocalPosition: {x: 84.4, y: 0.25, z: 1.3}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1250,7 +1251,7 @@ Transform:
   m_GameObject: {fileID: 1216579158}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 31.5, y: 0.25, z: 14.31}
+  m_LocalPosition: {x: 58.7, y: 0.25, z: 22.8}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1449,7 +1450,7 @@ Transform:
   m_GameObject: {fileID: 1397626222}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -60, y: 0.25, z: 0}
+  m_LocalPosition: {x: -85.7, y: 0.25, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1570,8 +1571,6 @@ MonoBehaviour:
   zombieAttackKnockdownChance: 0.201
   citizenSusceptibility: 1
   zombieSusceptibility: 1
-  citizenRadius: 0.45
-  zombieRadius: 0.5
   minImpactSpeed: 2.2
   getUpCollisionProtection: 1
   getUpDelay: 3

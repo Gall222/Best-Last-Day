@@ -139,8 +139,9 @@ namespace Systems.Navigation
                     if (!owned) continue; // MoveFighters handles AI. A released manual swing only turns.
                     if (motions.HasComponent(entity))
                     {
+                        combat |= localControl && standing && input.FreeAim;
                         var motion = new CharacterMotion { Aiming = aiming, Combat = combat };
-                        if (combat) input.Sprint = false;
+                        if (manual || (aiming && !input.FreeAim)) input.Sprint = false;
                         if (localControl && standing &&
                             (citizenState.ValueRO.Value == CitizenState.Idle || manual) &&
                             math.lengthsq(input.Direction) > 0f)
