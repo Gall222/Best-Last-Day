@@ -15,30 +15,40 @@ MonoBehaviour:
   entries:
   - id: 1
     displayName: M1911
+    magazineCapacity: 7
+    worldPrefabPath: Assets/Prefabs/Items/Firearms/Item_M1911.prefab
     category: 2
     grip: 1
     capacity: 0
     visual: {fileID: 0}
   - id: 2
     displayName: M4_8
+    magazineCapacity: 30
+    worldPrefabPath: Assets/Prefabs/Items/Firearms/Item_M4_8.prefab
     category: 2
     grip: 2
     capacity: 0
     visual: {fileID: 0}
   - id: 3
     displayName: Bat_Base01
+    magazineCapacity: 0
+    worldPrefabPath: Assets/Prefabs/Items/Melee/Item_Bat_Base01.prefab
     category: 1
     grip: 3
     capacity: 0
     visual: {fileID: 0}
   - id: 4
     displayName: RoughDagger01
+    magazineCapacity: 0
+    worldPrefabPath: Assets/Prefabs/Items/Melee/Item_RoughDagger01.prefab
     category: 1
     grip: 1
     capacity: 0
     visual: {fileID: 0}
   - id: 5
     displayName: Shield01_DamagedPoliceBlueBlack
+    magazineCapacity: 0
+    worldPrefabPath: Assets/Prefabs/Items/Shields/Item_Shield01_DamagedPoliceBlueBlack.prefab
     category: 3
     grip: 1
     capacity: 0

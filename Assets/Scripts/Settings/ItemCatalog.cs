@@ -16,13 +16,15 @@ namespace Settings
             public ItemCategory category;
             public ItemGrip grip;
             [Min(0)] public int capacity;
+            [Min(0)] public int magazineCapacity;
+            public string worldPrefabPath;
             public GameObject visual;
         }
 
         [SerializeField] private Entry[] entries = Array.Empty<Entry>();
 
         // Only Bakers resolve this asset. Player simulation uses baked numeric data.
-        internal static ItemCatalog ForBaking()
+        public static ItemCatalog ForBaking()
         {
 #if UNITY_EDITOR
             const string path = "Assets/Settings/Items/ItemCatalog.asset";
@@ -34,7 +36,20 @@ namespace Settings
 #endif
         }
 
-        internal ItemDefinition[] BuildDefinitions()
+        public string DisplayNameAt(int index) => entries[index].displayName;
+
+        // Local derivative assets are intentionally excluded from version control.
+        internal GameObject WorldPrefabAt(int index)
+        {
+#if UNITY_EDITOR
+            var path = entries[index].worldPrefabPath;
+            if (!string.IsNullOrEmpty(path))
+                return UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+#endif
+            return null;
+        }
+
+        public ItemDefinition[] BuildDefinitions()
         {
             if (entries == null || entries.Length == 0)
                 throw new InvalidOperationException("Empty item catalog.");
@@ -51,13 +66,16 @@ namespace Settings
                         entry.capacity == 0 && entry.grip is ItemGrip.OneHanded or ItemGrip.TwoHanded or ItemGrip.Either,
                     _ => false
                 };
+                valid &= entry.category == ItemCategory.Firearm
+                    ? entry.magazineCapacity > 0 : entry.magazineCapacity == 0;
                 if (!valid || entry.id <= 0 || !ids.Add(entry.id) || string.IsNullOrWhiteSpace(entry.displayName))
                     throw new InvalidOperationException($"Invalid item catalog entry {i}, ID {entry.id}.");
 
                 definitions[i] = new ItemDefinition
                 {
                     Id = entry.id, Category = entry.category,
-                    Grip = entry.grip, DefaultCapacity = entry.capacity
+                    Grip = entry.grip, DefaultCapacity = entry.capacity,
+                    MagazineCapacity = entry.magazineCapacity
                 };
             }
             return definitions;

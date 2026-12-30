@@ -3,6 +3,19 @@ using Unity.Mathematics;
 
 namespace Components
 {
+    // Local-space bounds of the model in its ground presentation.
+    public struct ItemVisualBounds : IComponentData
+    {
+        public float3 Center;
+        public float3 Size;
+    }
+
+    // Presentation only. Membership never grants an action.
+    public struct InteractionPreview : IBufferElementData
+    {
+        public Entity Object;
+    }
+
     public enum InteractionKind : byte { None, Entrance }
 
     // Per-frame input. A zero range disables selection (UI, lost focus or another view).

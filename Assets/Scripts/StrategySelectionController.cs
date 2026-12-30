@@ -34,6 +34,7 @@ public sealed class StrategySelectionController : MonoBehaviour
     [SerializeField, ColorUsage(false)] private Color selectionColor = Color.cyan;
 
     [SerializeField] private HealthRings healthRings = new();
+    [SerializeField] private InteractionGlow interactionGlow = new();
     private const float AimSearchInterval = .1f;
     private float _nextAimSearch;
     private int _usedRings;
@@ -113,6 +114,7 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     private void OnDestroy()
     {
+        interactionGlow.Dispose();
         if (_queryWorld is { IsCreated: true }) _physicsQuery.Dispose();
         if (_line) Destroy(_line.gameObject);
         foreach (var ring in _rings)
@@ -208,7 +210,8 @@ public sealed class StrategySelectionController : MonoBehaviour
         if (!_line) return;
         bool building = !InThirdPerson && SelectedEntity != Entity.Null &&
             world.EntityManager.HasComponent<Building>(SelectedEntity);
-        _line.enabled = building ? UpdateBuilding() : TopDown && DrawInteraction(world);
+        _line.enabled = building && UpdateBuilding();
+        if (TopDown) DrawInteraction(world);
         var viewer = _strategy.ControlledCharacter;
         healthRings.SetSubject(world, viewer);
         float now = Time.unscaledTime;
@@ -409,19 +412,20 @@ public sealed class StrategySelectionController : MonoBehaviour
         HideUnusedRings(used);
     }
 
-    private bool DrawInteraction(World world)
+    private void DrawInteraction(World world)
     {
         var em = world.EntityManager;
         var actor = _strategy.ControlledCharacter;
         if (!_strategy.isActiveAndEnabled || !_camera.isActiveAndEnabled ||
             !em.HasComponent<InteractionTarget>(actor) || !em.HasComponent<CharacterInput>(actor) ||
             em.GetComponentData<CharacterInput>(actor).Interaction.Range <= 0 ||
-            em.HasComponent<InsideBuilding>(actor)) return false;
+            em.HasComponent<InsideBuilding>(actor)) return;
         var focus = em.GetComponentData<InteractionTarget>(actor);
+        interactionGlow.Draw(_camera, em, actor, focus, Mathf.Max(minimumGroundY, entranceSurfaceY));
         if (focus.Kind != InteractionKind.Entrance || !em.HasComponent<BuildingEntrance>(focus.Object))
-            return false;
+            return;
         var door = em.GetComponentData<BuildingEntrance>(focus.Object);
-        if (door.Available == 0 || !em.HasComponent<Building>(door.Building)) return false;
+        if (door.Available == 0 || !em.HasComponent<Building>(door.Building)) return;
 
         var buildingName = em.GetComponentData<Building>(door.Building).Name;
         if (_entranceHint == null || !_hintBuilding.Equals(buildingName))
@@ -432,15 +436,6 @@ public sealed class StrategySelectionController : MonoBehaviour
         InteractionHint = focus.CheckedUntil > world.Time.ElapsedTime
             ? "Вход проверен · управление внутри пока недоступно"
             : _entranceHint;
-        _geometryDirty = true; // Restore the selected building rectangle on return to RTS.
-        _line.startColor = _line.endColor = selectionColor;
-        _line.widthMultiplier = lineWidth;
-        // The authored threshold can be below the visible pavement. Keep the
-        // lower edge of the camera-facing line clear, even at shallow angles.
-        Vector3 center = door.Position;
-        center.y = Mathf.Max(Mathf.Max(center.y, minimumGroundY), entranceSurfaceY) + lineWidth * .5f;
-        DrawRectangle(center, door.Rotation, new float2(door.Width, door.Depth) * .5f);
-        return true;
     }
 
     private bool DrawBuilding()

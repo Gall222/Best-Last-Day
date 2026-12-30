@@ -14,6 +14,10 @@ namespace Components
         public ItemCategory Category;
         public ItemGrip Grip;
         public int DefaultCapacity;
+        public int MagazineCapacity;
+
+        public bool AllowsLoad(int count) => Category != ItemCategory.Consumable &&
+            count >= 0 && count <= MagazineCapacity;
 
         public bool Supports(ItemHands hands) => hands switch
         {
@@ -23,12 +27,19 @@ namespace Components
         };
     }
 
+    public struct ItemWorldPrefab : IBufferElementData
+    {
+        public int DefinitionId;
+        public Entity Prefab;
+        public Unity.Collections.FixedString128Bytes DisplayName;
+    }
+
     public struct ItemInstance : IComponentData
     {
         public int DefinitionId { get; internal set; }
     }
 
-    // Present only on firearms. Zero until ammunition mechanics are introduced.
+    // Present only on firearms.
     public struct LoadedAmmo : IComponentData
     {
         public int Count { get; internal set; }

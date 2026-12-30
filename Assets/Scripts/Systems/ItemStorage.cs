@@ -20,15 +20,25 @@ namespace Systems
             return false;
         }
 
-        internal static Entity Create(EntityManager em, Entity catalog, int id)
+        internal static Entity Create(EntityManager em, Entity catalog, int id,
+            Unity.Mathematics.float3 position = default, int loadedAmmo = 0)
         {
-            if (!Find(em, catalog, id, out var type) || type.Category == ItemCategory.Consumable)
-                return Entity.Null;
+            if (!Find(em, catalog, id, out var type) || !type.AllowsLoad(loadedAmmo) ||
+                !em.HasBuffer<ItemWorldPrefab>(catalog)) return Entity.Null;
 
-            var item = type.Category == ItemCategory.Firearm
-                ? em.CreateEntity(typeof(ItemInstance), typeof(ItemLocation), typeof(LoadedAmmo))
-                : em.CreateEntity(typeof(ItemInstance), typeof(ItemLocation));
-            em.SetComponentData(item, new ItemInstance { DefinitionId = id });
+            Entity template = Entity.Null;
+            foreach (var entry in em.GetBuffer<ItemWorldPrefab>(catalog, true))
+                if (entry.DefinitionId == id) { template = entry.Prefab; break; }
+
+            bool firearm = type.Category == ItemCategory.Firearm;
+            if (!em.HasComponent<Prefab>(template) || !em.HasComponent<ItemInstance>(template) ||
+                em.GetComponentData<ItemInstance>(template).DefinitionId != id ||
+                !em.HasComponent<ItemLocation>(template) || !em.HasComponent<Unity.Transforms.LocalTransform>(template) ||
+                em.HasComponent<LoadedAmmo>(template) != firearm) return Entity.Null;
+
+            var item = em.Instantiate(template);
+            em.SetComponentData(item, Unity.Transforms.LocalTransform.FromPosition(position));
+            if (firearm) em.SetComponentData(item, new LoadedAmmo { Count = loadedAmmo });
             return item;
         }
 
@@ -67,6 +77,11 @@ namespace Systems
             if (owner != Entity.Null)
                 em.SetComponentData(owner, destination);
             em.SetComponentData(item, new ItemLocation { Owner = owner, SetIndex = set, Hands = hands });
+            bool visible = owner == Entity.Null;
+            if (visible != previous.InWorld && em.HasBuffer<LinkedEntityGroup>(item))
+                foreach (var member in em.GetBuffer<LinkedEntityGroup>(item, true))
+                    if (em.HasComponent<Unity.Rendering.MaterialMeshInfo>(member.Value))
+                        em.SetComponentEnabled<Unity.Rendering.MaterialMeshInfo>(member.Value, visible);
             return true;
         }
 

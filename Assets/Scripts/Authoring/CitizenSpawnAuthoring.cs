@@ -79,6 +79,27 @@ namespace Authoring
                 var catalog = DependsOn(ItemCatalog.ForBaking());
                 var definitions = catalog.BuildDefinitions();
                 AddBuffer<ItemDefinition>(entity).CopyFrom(definitions);
+                var items = AddBuffer<ItemWorldPrefab>(entity);
+                for (int i = 0; i < definitions.Length; i++)
+                {
+                    if (definitions[i].Category == ItemCategory.Consumable) continue;
+                    var prefab = catalog.WorldPrefabAt(i);
+                    Entity template = Entity.Null;
+                    if (prefab)
+                    {
+                        var item = GetComponent<ItemAuthoring>(prefab);
+                        if (item && item.DefinitionId == definitions[i].Id)
+                            template = GetEntity(prefab, TransformUsageFlags.Dynamic);
+                        else
+                            Debug.LogError($"Invalid world prefab for item {definitions[i].Id}", prefab);
+                    }
+                    items.Add(new ItemWorldPrefab
+                    {
+                        DefinitionId = definitions[i].Id,
+                        DisplayName = catalog.DisplayNameAt(i),
+                        Prefab = template
+                    });
+                }
 
                 var buffer =
                     AddBuffer<CitizenVisualVariantElement>(entity);

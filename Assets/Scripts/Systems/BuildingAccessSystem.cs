@@ -32,6 +32,8 @@ namespace Systems
             // Without a collision world we cannot establish safe passage.
             if (!SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics))
             {
+                foreach (var previews in SystemAPI.Query<DynamicBuffer<InteractionPreview>>())
+                    previews.Clear();
                 foreach (var (command, focus) in SystemAPI.Query<RefRW<CharacterInput>, RefRW<InteractionTarget>>())
                 {
                     command.ValueRW.Interaction = default;
@@ -124,6 +126,9 @@ namespace Systems
             foreach (var (command, focus, actor) in SystemAPI.Query<RefRW<CharacterInput>,
                          RefRW<InteractionTarget>>().WithEntityAccess())
             {
+                var previews = em.HasBuffer<InteractionPreview>(actor)
+                    ? em.GetBuffer<InteractionPreview>(actor) : default;
+                if (previews.IsCreated) previews.Clear();
                 var input = command.ValueRO.Interaction;
                 command.ValueRW.Interaction.Pressed = false;
                 var previous = focus.ValueRO;
@@ -141,6 +146,7 @@ namespace Systems
                     var door = area.ValueRO;
                     if (!EntranceAccess.Accessible(em, entrance, door, pose.Position, infected, capsule, input.Range,
                             world, population, out float distance)) continue;
+                    if (previews.IsCreated) previews.Add(new InteractionPreview { Object = entrance });
                     resolver.Consider(entrance, InteractionKind.Entrance, distance,
                         input.HasPoint && door.Contains(input.Point));
                 }
@@ -155,6 +161,23 @@ namespace Systems
                     selected.CheckedUntil = SystemAPI.Time.ElapsedTime + feedbackSeconds;
                 }
                 focus.ValueRW = selected;
+                if (previews.IsCreated)
+                    PreviewItems(ref state, world, actor, pose.Position, input.Range, previews);
+            }
+        }
+
+        private void PreviewItems(ref SystemState state, in CollisionWorld world, Entity actor,
+            float3 position, float range, DynamicBuffer<InteractionPreview> previews)
+        {
+            var sight = new LineOfSight(world, SystemAPI.GetComponentLookup<SightTransparent>(true),
+                SystemAPI.GetComponentLookup<LocalTransform>(true), SystemAPI.GetComponentLookup<CharacterBody>(true));
+            foreach (var (location, bounds, transform, item) in SystemAPI.Query<RefRO<ItemLocation>,
+                         RefRO<ItemVisualBounds>, RefRO<LocalToWorld>>().WithNone<InsideBuilding>().WithEntityAccess())
+            {
+                if (!location.ValueRO.InWorld) continue;
+                var center = math.transform(transform.ValueRO.Value, bounds.ValueRO.Center);
+                if (math.distancesq(position, center) <= range * range && sight.VisiblePoint(actor, center))
+                    previews.Add(new InteractionPreview { Object = item });
             }
         }
 
