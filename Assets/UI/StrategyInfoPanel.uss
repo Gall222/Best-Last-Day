@@ -13,6 +13,19 @@
     border-color: black;
 }
 
+#interaction-hint {
+    display: none;
+    position: absolute;
+    bottom: 12%;
+    left: 50%;
+    translate: -50% 0;
+    -unity-text-align: middle-center;
+    background-color: rgba(12, 21, 31, 0.92);
+    color: white;
+    padding: 7px 16px;
+    border-radius: 5px;
+}
+
 #strategy-layer, #building-counters {
     position: absolute;
     left: 0;

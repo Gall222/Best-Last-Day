@@ -23,6 +23,7 @@ namespace Systems
         {
             _configQuery = state.GetEntityQuery(
                 ComponentType.ReadOnly<CitizenSpawnConfig>(),
+                ComponentType.ReadOnly<ItemDefinition>(),
                 ComponentType.ReadOnly<CitizenVisualVariantElement>()
             );
             
@@ -46,6 +47,8 @@ namespace Systems
                 ComponentType.ReadWrite<CharacterBody>(),
                 ComponentType.ReadWrite<CharacterTeam>(),
                 ComponentType.ReadWrite<CharacterControl>(),
+                ComponentType.ReadWrite<CharacterEquipment>(),
+                ComponentType.ReadWrite<ResourceStack>(),
                 ComponentType.ReadWrite<CitizenLifeMode>(),
                 ComponentType.ReadWrite<CitizenIntent>(),
                 ComponentType.ReadWrite<CitizenStateComponent>(),
@@ -150,6 +153,9 @@ namespace Systems
                 occupiedPositions.Add(transform.Position);
             }
 
+            // CreateEntity invalidates buffer handles. Snapshot the catalog once per batch.
+            using var definitions = entityManager.GetBuffer<ItemDefinition>(configEntity, true)
+                .ToNativeArray(Allocator.Temp);
             int createdCount = 0;
 
             for (int i = 0; i < config.Count; i++)
@@ -188,6 +194,7 @@ namespace Systems
                     startPoint,
                     config,
                     knockdownConfig,
+                    definitions,
                     selectedVariantId,
                     i,
                     ref _random

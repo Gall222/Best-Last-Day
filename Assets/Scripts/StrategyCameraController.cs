@@ -43,6 +43,9 @@ public sealed class StrategyCameraController : MonoBehaviour
     [SerializeField, Min(.1f)] private float topDownMinDistance = 6;
     [SerializeField, Min(.1f)] private float topDownMaxDistance = 20;
     [SerializeField, Range(1, 179)] private float topDownFieldOfView = 45;
+    [Header("Top Down Interaction")]
+    [SerializeField, Min(0f)] private float interactionDistance = 2f;
+    [SerializeField, Min(0f)] private float interactionSwitchMargin = .05f;
 
     private ManualView _activeView;
     private bool _blockPress, _returning;
@@ -65,7 +68,7 @@ public sealed class StrategyCameraController : MonoBehaviour
     private CursorLockMode _cursorLock;
     private float _strategyNearClip;
     private const float OrbitNearClip = .1f;
-    private InputAction _walk, _look, _sprint, _attack, _aim;
+    private InputAction _walk, _look, _sprint, _attack, _aim, _interact;
     public bool IsAiming { get; private set; }
     private InputActionMap _cameraMap;
     private InputActionMap _playerMap;
@@ -86,6 +89,7 @@ public sealed class StrategyCameraController : MonoBehaviour
         _sprint = _playerMap?.FindAction("Sprint", true);
         _attack = _playerMap?.FindAction("Attack", true);
         _aim = _playerMap?.FindAction("Aim", true);
+        _interact = _playerMap?.FindAction("Interact", true);
         _move = _cameraMap?.FindAction("Move");
         _rotate = _cameraMap?.FindAction("Rotate");
         _zoom = _cameraMap?.FindAction("Zoom");
@@ -262,9 +266,15 @@ public sealed class StrategyCameraController : MonoBehaviour
         input.AimOffset = 0;
         input.AimHeld = standing && !blocked;
         if (!input.AimHeld) return;
+        input.Interaction = new InteractionInput
+        {
+            Range = interactionDistance,
+            SwitchMargin = interactionSwitchMargin,
+            Pressed = _interact.WasPressedThisFrame()
+        };
         var ray = AimRay();
         if (!_physics.TryGetSingleton<PhysicsWorldSingleton>(out var physics) || physics.NumBodies == 0 ||
-            !TryCursorHeading(ray, physics.CollisionWorld, out var direction))
+            !TryCursorHeading(ray, physics.CollisionWorld, ref input.Interaction, out var direction))
         {
             input.AimHeld = false;
             return;
@@ -276,18 +286,23 @@ public sealed class StrategyCameraController : MonoBehaviour
         ? _camera.ScreenPointToRay(Mouse.current.position.ReadValue())
         : _camera.ViewportPointToRay(new Vector3(.5f, .5f));
 
-    private bool TryCursorHeading(UnityEngine.Ray ray, in CollisionWorld collision, out Vector3 direction)
+    private bool TryCursorHeading(UnityEngine.Ray ray, in CollisionWorld collision,
+        ref InteractionInput interaction, out Vector3 direction)
     {
         direction = default;
         float limit = _camera.farClipPlane - _camera.nearClipPlane;
         // Ignore the projection of our own body, including the head above the feet.
-        if (Visuals.CharacterPickVolume.TryGet(_world.EntityManager, _subject, out var body, true) &&
-            body.Distance(ray, limit) < limit) return false;
+        bool overSelf = Visuals.CharacterPickVolume.TryGet(_world.EntityManager, _subject, out var body, true) &&
+            body.Distance(ray, limit) < limit;
         var floor = new UnityEngine.Plane(Vector3.up, _lastPosition);
         if (!floor.Raycast(ray, out float distance) || distance > limit) return false;
         // Stop at a wall before the ground plane. Never snap to a target.
         StrategyBoxPicker.FirstSolid(collision, ray, ref distance);
-        direction = Vector3.ProjectOnPlane(ray.GetPoint(distance) - _lastPosition, Vector3.up).normalized;
+        var point = ray.GetPoint(distance);
+        interaction.Point = point;
+        interaction.HasPoint = true;
+        if (overSelf) return false;
+        direction = Vector3.ProjectOnPlane(point - _lastPosition, Vector3.up).normalized;
         return direction != Vector3.zero;
     }
 
@@ -302,6 +317,7 @@ public sealed class StrategyCameraController : MonoBehaviour
             return;
         }
         var input = _world.EntityManager.GetComponentData<CharacterInput>(_subject);
+        input.Interaction = default;
         bool standing = _world.EntityManager.GetComponentData<KnockdownTarget>(_subject).State == BodyState.Standing;
         if (!_attack.IsPressed() && !_attack.WasPressedThisFrame()) _blockPress = false;
         if (TopDown) ReadTopDown(ref input, standing);

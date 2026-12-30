@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a621a14b62fb4623a958465f2c066bb6, type: 3}
+  m_Name: ItemCatalog
+  m_EditorClassIdentifier:
+  entries:
+  - id: 1
+    displayName: M1911
+    category: 2
+    grip: 1
+    capacity: 0
+    visual: {fileID: 0}
+  - id: 2
+    displayName: M4_8
+    category: 2
+    grip: 2
+    capacity: 0
+    visual: {fileID: 0}
+  - id: 3
+    displayName: Bat_Base01
+    category: 1
+    grip: 3
+    capacity: 0
+    visual: {fileID: 0}
+  - id: 4
+    displayName: RoughDagger01
+    category: 1
+    grip: 1
+    capacity: 0
+    visual: {fileID: 0}
+  - id: 5
+    displayName: Shield01_DamagedPoliceBlueBlack
+    category: 3
+    grip: 1
+    capacity: 0
+    visual: {fileID: 0}
+  - id: 101
+    displayName: Пистолетные патроны
+    category: 4
+    grip: 0
+    capacity: 60
+    visual: {fileID: 0}
+  - id: 102
+    displayName: Винтовочные патроны
+    category: 4
+    grip: 0
+    capacity: 90
+    visual: {fileID: 0}
+  - id: 103
+    displayName: Дробовые патроны
+    category: 4
+    grip: 0
+    capacity: 24
+    visual: {fileID: 0}
+  - id: 104
+    displayName: Гранаты
+    category: 4
+    grip: 0
+    capacity: 2
+    visual: {fileID: 0}
+  - id: 105
+    displayName: Аптечки
+    category: 4
+    grip: 0
+    capacity: 1
+    visual: {fileID: 0}

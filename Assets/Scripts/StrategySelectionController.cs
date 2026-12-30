@@ -27,6 +27,8 @@ public sealed class StrategySelectionController : MonoBehaviour
     [SerializeField, Min(0.001f)] private float lineWidth = 0.06f;
     [Tooltip("Минимальная мировая высота покрытия под индикатором до добавления Ground Offset.")]
     [SerializeField] private float minimumGroundY = 0.25f;
+    [Tooltip("Минимальная высота покрытия у входов в мировых координатах. Учитывает приподнятые тротуары LilHouses.")]
+    [SerializeField] private float entranceSurfaceY = 0.84f;
     [SerializeField, Min(0f)] private float groundOffset = 0.04f;
     [SerializeField, Min(0f)] private float buildingPadding = 0.15f;
     [SerializeField, ColorUsage(false)] private Color selectionColor = Color.cyan;
@@ -128,6 +130,9 @@ public sealed class StrategySelectionController : MonoBehaviour
     public bool InThirdPerson => _strategy && _strategy.InThirdPerson;
     internal bool TopDown => _strategy && _strategy.TopDown;
     internal bool ShowReticle => _strategy && _strategy.ShowReticle;
+    internal string InteractionHint { get; private set; }
+    private Unity.Collections.FixedString128Bytes _hintBuilding;
+    private string _entranceHint;
     public bool IsAiming => _strategy && _strategy.IsAiming;
 
     public bool TrySelect(World world, Entity entity)
@@ -185,6 +190,7 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     private void LateUpdate()
     {
+        InteractionHint = null;
         var world = World.DefaultGameObjectInjectionWorld;
         ValidateSelection(world);
         if (world == null || !world.IsCreated)
@@ -202,7 +208,7 @@ public sealed class StrategySelectionController : MonoBehaviour
         if (!_line) return;
         bool building = !InThirdPerson && SelectedEntity != Entity.Null &&
             world.EntityManager.HasComponent<Building>(SelectedEntity);
-        _line.enabled = building && UpdateBuilding();
+        _line.enabled = building ? UpdateBuilding() : TopDown && DrawInteraction(world);
         var viewer = _strategy.ControlledCharacter;
         healthRings.SetSubject(world, viewer);
         float now = Time.unscaledTime;
@@ -334,6 +340,7 @@ public sealed class StrategySelectionController : MonoBehaviour
 
     private void HideMarkers()
     {
+        InteractionHint = null;
         if (_line) _line.enabled = false;
         HideUnusedRings(0);
     }
@@ -402,6 +409,40 @@ public sealed class StrategySelectionController : MonoBehaviour
         HideUnusedRings(used);
     }
 
+    private bool DrawInteraction(World world)
+    {
+        var em = world.EntityManager;
+        var actor = _strategy.ControlledCharacter;
+        if (!_strategy.isActiveAndEnabled || !_camera.isActiveAndEnabled ||
+            !em.HasComponent<InteractionTarget>(actor) || !em.HasComponent<CharacterInput>(actor) ||
+            em.GetComponentData<CharacterInput>(actor).Interaction.Range <= 0 ||
+            em.HasComponent<InsideBuilding>(actor)) return false;
+        var focus = em.GetComponentData<InteractionTarget>(actor);
+        if (focus.Kind != InteractionKind.Entrance || !em.HasComponent<BuildingEntrance>(focus.Object))
+            return false;
+        var door = em.GetComponentData<BuildingEntrance>(focus.Object);
+        if (door.Available == 0 || !em.HasComponent<Building>(door.Building)) return false;
+
+        var buildingName = em.GetComponentData<Building>(door.Building).Name;
+        if (_entranceHint == null || !_hintBuilding.Equals(buildingName))
+        {
+            _hintBuilding = buildingName;
+            _entranceHint = $"Проверить вход (F) · {buildingName}";
+        }
+        InteractionHint = focus.CheckedUntil > world.Time.ElapsedTime
+            ? "Вход проверен · управление внутри пока недоступно"
+            : _entranceHint;
+        _geometryDirty = true; // Restore the selected building rectangle on return to RTS.
+        _line.startColor = _line.endColor = selectionColor;
+        _line.widthMultiplier = lineWidth;
+        // The authored threshold can be below the visible pavement. Keep the
+        // lower edge of the camera-facing line clear, even at shallow angles.
+        Vector3 center = door.Position;
+        center.y = Mathf.Max(Mathf.Max(center.y, minimumGroundY), entranceSurfaceY) + lineWidth * .5f;
+        DrawRectangle(center, door.Rotation, new float2(door.Width, door.Depth) * .5f);
+        return true;
+    }
+
     private bool DrawBuilding()
     {
         if (!TryPhysics(SelectedWorld, out var physics)) return false;
@@ -415,12 +456,17 @@ public sealed class StrategySelectionController : MonoBehaviour
         var center = bounds.Center;
         center.y = bounds.Min.y;
         var half = bounds.Extents.xz * 0.5f + buildingPadding;
-        _line.transform.SetPositionAndRotation(MarkerPosition(math.transform(pose, center)), pose.rot);
+        DrawRectangle(math.transform(pose, center), pose.rot, half);
+        return true;
+    }
+
+    private void DrawRectangle(Vector3 center, Quaternion rotation, float2 half)
+    {
+        _line.transform.SetPositionAndRotation(MarkerPosition(center), rotation);
         _line.positionCount = 4;
         _line.SetPosition(0, new Vector3(-half.x, 0f, -half.y));
         _line.SetPosition(1, new Vector3(half.x, 0f, -half.y));
         _line.SetPosition(2, new Vector3(half.x, 0f, half.y));
         _line.SetPosition(3, new Vector3(-half.x, 0f, half.y));
-        return true;
     }
 }

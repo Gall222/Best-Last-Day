@@ -31,7 +31,14 @@ namespace Systems
         {
             // Without a collision world we cannot establish safe passage.
             if (!SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics))
+            {
+                foreach (var (command, focus) in SystemAPI.Query<RefRW<CharacterInput>, RefRW<InteractionTarget>>())
+                {
+                    command.ValueRW.Interaction = default;
+                    focus.ValueRW = default;
+                }
                 return;
+            }
 
             var em = state.EntityManager;
             var controls = SystemAPI.GetComponentLookup<CharacterControl>(true);
@@ -65,27 +72,25 @@ namespace Systems
                 if (plan.Type != CitizenIntentType.SeekShelter || plan.Suspended != 0 ||
                     life.ValueRO.Value != LifeMode.Survival || status.ValueRO.Value != CitizenState.Idle ||
                     health.ValueRO.Current <= 0f || body.ValueRO.State != BodyState.Standing ||
-                    !doors.TryGetComponent(plan.TargetEntrance, out var door) || door.Available == 0 ||
-                    !em.HasComponent<Door>(plan.TargetEntrance) ||
-                    !buildings.TryGetComponent(door.Building, out var building) || building.CanShelter == 0 ||
-                    !door.Contains(transform.ValueRO.Position) || engaged.Contains(entity))
+                    !doors.TryGetComponent(plan.TargetEntrance, out var door) ||
+                    !EntranceAccess.TryEntrance(em, plan.TargetEntrance, door, transform.ValueRO.Position, false, out var building) ||
+                    engaged.Contains(entity))
                     continue;
 
                 population.TryGetValue(door.Building, out var count);
-                if (count.Humans >= building.Capacity)
+                if (!EntranceAccess.HasSpace(building, count))
                 {
                     plan = default; // Next intent update sees the winner at either entrance.
                     continue;
                 }
 
                 if (math.dot(math.forward(transform.ValueRO.Rotation), door.Inward) < FacingDot ||
-                    HasReaction(em, entity))
+                    EntranceAccess.HasReaction(em, entity))
                     continue;
 
                 float3 position = transform.ValueRO.Position;
                 var capsule = MovementCapsule.FromBody(em.GetComponentData<CharacterBody>(entity), transform.ValueRO.Scale);
-                if (!EntranceAccess.Fits(door, capsule) ||
-                    !EntranceAccess.ClearApproach(physics.CollisionWorld, door, position, capsule))
+                if (!EntranceAccess.CanPass(physics.CollisionWorld, door, position, capsule))
                 {
                     plan = new CitizenIntent { Type = CitizenIntentType.SeekShelter,
                         ExcludedEntrance = plan.TargetEntrance, ExclusionRemaining = config.ExclusionDuration };
@@ -103,6 +108,8 @@ namespace Systems
                 population[door.Building] = count;
             }
 
+            // Include admissions deferred to the end of this update in the capacity check.
+            ResolveInteractions(ref state, physics.CollisionWorld, population, engaged);
             population.Dispose();
             ProcessMonsters(ref state, commands, arrivals, physics.CollisionWorld);
             ProcessExits(ref state, commands, doors, buildings, physics.CollisionWorld, config);
@@ -110,15 +117,56 @@ namespace Systems
                 commands.Playback(em);
         }
 
-        private static bool HasReaction(EntityManager em, Entity entity)
+        private void ResolveInteractions(ref SystemState state, in CollisionWorld world,
+            NativeHashMap<Entity, BuildingPopulation> population, NativeHashSet<Entity> engaged)
         {
-            if (em.HasComponent<AgentDecision>(entity) &&
-                em.GetComponentData<AgentDecision>(entity).Action != AgentAction.None)
-                return true;
-            if (!em.HasComponent<CitizenMelee>(entity))
-                return false;
-            var swing = em.GetComponentData<CitizenMelee>(entity);
-            return swing.HitPending != 0 || swing.Phase == MeleePhase.Starting || swing.Phase == MeleePhase.Playing;
+            var em = state.EntityManager;
+            foreach (var (command, focus, actor) in SystemAPI.Query<RefRW<CharacterInput>,
+                         RefRW<InteractionTarget>>().WithEntityAccess())
+            {
+                var input = command.ValueRO.Interaction;
+                command.ValueRW.Interaction.Pressed = false;
+                var previous = focus.ValueRO;
+                focus.ValueRW = default;
+                if (input.Range <= 0 || !em.HasComponent<CharacterControl>(actor) ||
+                    em.GetComponentData<CharacterControl>(actor).PlayerId == 0 ||
+                    !EntranceAccess.CanInspect(em, actor, engaged)) continue;
+
+                var resolver = new InteractionResolver(previous, input.SwitchMargin);
+                var pose = em.GetComponentData<LocalTransform>(actor);
+                bool infected = em.HasComponent<ZombieTag>(actor);
+                var capsule = MovementCapsule.FromBody(em.GetComponentData<CharacterBody>(actor), pose.Scale);
+                foreach (var (area, entrance) in SystemAPI.Query<RefRO<BuildingEntrance>>().WithEntityAccess())
+                {
+                    var door = area.ValueRO;
+                    if (!EntranceAccess.Accessible(em, entrance, door, pose.Position, infected, capsule, input.Range,
+                            world, population, out float distance)) continue;
+                    resolver.Consider(entrance, InteractionKind.Entrance, distance,
+                        input.HasPoint && door.Contains(input.Point));
+                }
+
+                var selected = resolver.Selected;
+                if (input.Pressed && selected.Object != Entity.Null)
+                {
+                    var request = new InteractionRequest(actor, selected);
+                    if (!CheckEntrance(em, request, input.Range, world, population, engaged)) continue;
+                    // Virtual interiors hide the actor and revoke control. Confirm access only.
+                    const double feedbackSeconds = 1.5;
+                    selected.CheckedUntil = SystemAPI.Time.ElapsedTime + feedbackSeconds;
+                }
+                focus.ValueRW = selected;
+            }
+        }
+
+        private static bool CheckEntrance(EntityManager em, in InteractionRequest request, float range,
+            in CollisionWorld world, NativeHashMap<Entity, BuildingPopulation> population, NativeHashSet<Entity> engaged)
+        {
+            if (request.Kind != InteractionKind.Entrance || !EntranceAccess.CanInspect(em, request.Actor, engaged) ||
+                !em.HasComponent<BuildingEntrance>(request.Object)) return false;
+            var pose = em.GetComponentData<LocalTransform>(request.Actor);
+            var body = MovementCapsule.FromBody(em.GetComponentData<CharacterBody>(request.Actor), pose.Scale);
+            return EntranceAccess.Accessible(em, request.Object, em.GetComponentData<BuildingEntrance>(request.Object),
+                pose.Position, em.HasComponent<ZombieTag>(request.Actor), body, range, world, population, out _);
         }
 
         private static void ClearStreetState(EntityManager em, Entity entity, EntityCommandBuffer commands)
@@ -223,14 +271,13 @@ namespace Systems
                 var entrance = target.ValueRO.KnownEntrance;
                 if (entrance == Entity.Null || !target.ValueRO.HasMemory ||
                     attack.ValueRO.State != ZombieAttackState.None || attack.ValueRO.HitPending != 0 ||
-                    !em.HasComponent<BuildingEntrance>(entrance) || !em.HasComponent<Door>(entrance) ||
-                    em.GetComponentData<Door>(entrance).State == DoorState.Closed)
+                    !em.HasComponent<BuildingEntrance>(entrance))
                     continue;
                 var area = em.GetComponentData<BuildingEntrance>(entrance);
                 var capsule = MovementCapsule.FromBody(em.GetComponentData<CharacterBody>(entity), transform.ValueRO.Scale);
-                if (area.Available == 0 || !em.HasComponent<Building>(area.Building) ||
-                    !area.Contains(position) || math.dot(math.forward(transform.ValueRO.Rotation), area.Inward) < FacingDot ||
-                    !EntranceAccess.Fits(area, capsule) || !EntranceAccess.ClearApproach(world, area, position, capsule))
+                if (!EntranceAccess.TryEntrance(em, entrance, area, position, true, out _) ||
+                    math.dot(math.forward(transform.ValueRO.Rotation), area.Inward) < FacingDot ||
+                    !EntranceAccess.CanPass(world, area, position, capsule))
                     continue;
 
                 commands.AddComponent(entity, new InsideBuilding { Building = area.Building, Entrance = entrance });

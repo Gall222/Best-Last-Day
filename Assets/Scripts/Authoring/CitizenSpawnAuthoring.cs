@@ -76,6 +76,10 @@ namespace Authoring
                         authoring.settings.clumsiness.Min, authoring.settings.clumsiness.Max)
                 });
 
+                var catalog = DependsOn(ItemCatalog.ForBaking());
+                var definitions = catalog.BuildDefinitions();
+                AddBuffer<ItemDefinition>(entity).CopyFrom(definitions);
+
                 var buffer =
                     AddBuffer<CitizenVisualVariantElement>(entity);
 

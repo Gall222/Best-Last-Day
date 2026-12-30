@@ -88,6 +88,7 @@ namespace Systems
                 {
                     LocalCharacter = e;
                     EntityManager.AddComponentData(e, default(CharacterInput));
+                    EntityManager.AddComponentData(e, default(InteractionTarget));
                     EntityManager.AddComponentData(e, default(CharacterMotion));
                 }
             }
@@ -95,6 +96,8 @@ namespace Systems
 
         private void DetachInput()
         {
+            if (EntityManager.HasComponent<InteractionTarget>(LocalCharacter))
+                EntityManager.RemoveComponent<InteractionTarget>(LocalCharacter);
             if (EntityManager.HasComponent<CharacterInput>(LocalCharacter))
                 EntityManager.RemoveComponent<CharacterInput>(LocalCharacter);
             if (EntityManager.HasComponent<CharacterMotion>(LocalCharacter))

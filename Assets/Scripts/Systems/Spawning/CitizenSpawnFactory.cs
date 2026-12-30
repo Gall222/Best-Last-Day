@@ -1,4 +1,5 @@
 ﻿using Components;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
@@ -14,11 +15,16 @@ namespace Systems.Spawning
             Entity startPoint,
             CitizenSpawnConfig config,
             KnockdownConfig knockdownConfig,
+            NativeArray<ItemDefinition> definitions,
             int selectedVariantId,
             int index,
             ref Random random)
         {
             Entity citizen = entityManager.CreateEntity(archetype);
+            var stocks = entityManager.GetBuffer<ResourceStack>(citizen);
+            foreach (var type in definitions)
+                ResourceStack.InitializeType(stocks, type);
+
             entityManager.SetComponentData(citizen, config.Body);
             entityManager.SetComponentData(citizen, new CharacterTeam { Value = Team.Survivors });
             // The archetype initializes CharacterControl.PlayerId to zero (AI).

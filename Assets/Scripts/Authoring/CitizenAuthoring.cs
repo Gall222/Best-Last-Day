@@ -48,6 +48,15 @@ namespace Authoring
                 bool isZombie = authoring.GetComponent<ZombieAuthoring>() != null;
                 if (isZombie)
                     AddComponent<InitialZombieTag>(entity);
+                else
+                {
+                    var catalog = DependsOn(ItemCatalog.ForBaking());
+                    var definitions = catalog.BuildDefinitions();
+                    AddComponent<CharacterEquipment>(entity);
+                    var stocks = AddBuffer<ResourceStack>(entity);
+                    foreach (var type in definitions)
+                        ResourceStack.InitializeType(stocks, type);
+                }
                 
                 AddComponent<Citizen>(entity);
                 AddComponent(entity, profile.Body);

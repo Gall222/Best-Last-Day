@@ -27,4 +27,5 @@
     </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="aim-reticle" picking-mode="Ignore" />
+    <ui:Label name="interaction-hint" picking-mode="Ignore" />
 </ui:UXML>

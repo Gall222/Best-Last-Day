@@ -28,6 +28,7 @@ namespace Components
         public Unity.Mathematics.float3 Direction;
         public bool Sprint;
         public bool AttackRequested;
+        public InteractionInput Interaction;
         public bool AimHeld;
         // Cursor-relative locomotion keeps facing independent of sprint and pointer capture.
         public bool FreeAim;

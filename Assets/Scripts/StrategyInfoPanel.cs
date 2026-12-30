@@ -20,6 +20,7 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     private World world;
     private Entity current;
     private VisualElement strategyLayer, reticle;
+    private Label interactionHint;
     private VisualElement sidebar;
     private ScrollView content;
     private Label title, summary, section, details, location;
@@ -90,6 +91,7 @@ public sealed class StrategyInfoPanel : MonoBehaviour
         var root = GetComponent<UIDocument>().rootVisualElement;
         strategyLayer = root?.Q("strategy-layer");
         reticle = root?.Q("aim-reticle");
+        interactionHint = root?.Q<Label>("interaction-hint");
         sidebar = root?.Q("sidebar");
         var layer = root?.Q("building-counters");
         if (!selection || sidebar == null || layer == null || strategyLayer == null || reticle == null)
@@ -137,6 +139,11 @@ public sealed class StrategyInfoPanel : MonoBehaviour
         if (active != this) return;
         ShowBox(null);
         reticle.style.display = DisplayStyle.None;
+        if (interactionHint != null)
+        {
+            interactionHint.text = string.Empty;
+            interactionHint.style.display = DisplayStyle.None;
+        }
         active = null;
         groupBack.clicked -= ReturnToGroup;
         group.itemsSource = null;
@@ -193,6 +200,12 @@ public sealed class StrategyInfoPanel : MonoBehaviour
     private void LateUpdate()
     {
         bool hidden = selection && selection.InThirdPerson;
+        var hint = hidden ? selection.InteractionHint : null;
+        if (interactionHint != null && interactionHint.text != (hint ?? string.Empty))
+        {
+            interactionHint.text = hint ?? string.Empty;
+            interactionHint.style.display = hint == null ? DisplayStyle.None : DisplayStyle.Flex;
+        }
         strategyLayer.style.display = hidden ? DisplayStyle.None : DisplayStyle.Flex;
         bool show = hidden && selection.ShowReticle;
         reticle.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;

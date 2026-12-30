@@ -113,3 +113,15 @@ cUnity.VisualScripting.Generated/VisualScripting.Flow/UnitOptions.db
 /SourceAssets/
 /Assets/Scenes/LilHousesScaleTest.unity
 /Assets/Scenes/LilHousesScaleTest.unity.meta
+
+# Weapon packs and derived visuals pending redistribution review
+/Assets/Art/Weapons/Vendor/
+/Assets/Art/Weapons/Vendor.meta
+/Assets/Prefabs/Items/Firearms/
+/Assets/Prefabs/Items/Firearms.meta
+/Assets/Prefabs/Items/Melee/
+/Assets/Prefabs/Items/Melee.meta
+/Assets/Prefabs/Items/Shields/
+/Assets/Prefabs/Items/Shields.meta
+/Assets/Prefabs/Items/Throwables/
+/Assets/Prefabs/Items/Throwables.meta
